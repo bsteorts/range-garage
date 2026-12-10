@@ -3,6 +3,7 @@ DOE Alternative Fuels Data Center (National Laboratory of the Rockies API) and
 write app/chargers.json for the app.
 
 Usage:  NLR_API_KEY=your_key python3 data-tools/fetch_chargers.py
+        python3 data-tools/fetch_chargers.py --file stations.json   # a response saved from a browser
         (DEMO_KEY works for a one-off pull; get a free key at developer.nlr.gov/signup)
 
 Output: {"networks": [...], "stations": [[lon, lat, max_kw, dc_ports, network_index, plug_mask,
@@ -50,8 +51,11 @@ def pull_through(s):
     return -1
 
 def main():
-    print('downloading', URL.replace(KEY, '***'), file=sys.stderr)
-    with urllib.request.urlopen(URL, timeout=600) as r: data = json.load(r)
+    if sys.argv[1:2] == ['--file']:
+        data = json.load(open(sys.argv[2], encoding='utf-8'))
+    else:
+        print('downloading', URL.replace(KEY, '***'), file=sys.stderr)
+        with urllib.request.urlopen(URL, timeout=600) as r: data = json.load(r)
     st = data['fuel_stations']; nets = []; out = []
     for s in st:
         if s.get('latitude') is None: continue
