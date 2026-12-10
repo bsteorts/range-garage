@@ -178,7 +178,7 @@ td.n,th.n{text-align:right}tr.best td:first-child{font-weight:800;color:var(--bl
   <h2>Trailers</h2>
   <div class="cards" id="trls"></div>
   <div class="row" style="margin-top:10px;align-items:end"><label class="f">Add a trailer or camper<select id="ttype"></select></label><button class="btn" id="addTrl">Add</button></div>
-  <p class="mut">Towing adds energy for weight and for the air a trailer pushes: a boxy camper roughly halves range, a jet ski trailer costs far less.</p>
+  <p class="mut">Towing adds energy for weight and for the air a trailer pushes, which grows with its height and length: a boxy camper roughly halves range, a jet ski trailer costs far less.</p>
 </section>
 
 <section class="pane" id="p-rules">
@@ -215,7 +215,8 @@ body.driving #banner,body.driving #dbar{display:grid}
 const EXTRA=`Los Angeles,CA,34.05,-118.24|San Diego,CA,32.72,-117.16|San Francisco,CA,37.77,-122.42|San Jose,CA,37.34,-121.89|Sacramento,CA,38.58,-121.49|Fresno,CA,36.74,-119.79|Bakersfield,CA,35.37,-119.02|Santa Barbara,CA,34.42,-119.70|San Luis Obispo,CA,35.28,-120.66|Paso Robles,CA,35.63,-120.69|Monterey,CA,36.60,-121.89|Santa Cruz,CA,36.97,-122.03|Kettleman City,CA,36.01,-119.96|Coalinga,CA,36.14,-120.36|Lebec,CA,34.84,-118.86|Barstow,CA,34.90,-117.02|Baker,CA,35.27,-116.07|Palm Springs,CA,33.83,-116.55|Temecula,CA,33.49,-117.15|Redding,CA,40.59,-122.39|Mammoth Lakes,CA,37.65,-118.97|Bishop,CA,37.36,-118.40|South Lake Tahoe,CA,38.93,-119.98|Truckee,CA,39.33,-120.18|Yosemite Valley,CA,37.75,-119.59|Napa,CA,38.30,-122.29|Needles,CA,34.85,-114.61|Blythe,CA,33.61,-114.60|Ridgecrest,CA,35.62,-117.67|Big Sur,CA,36.27,-121.81|Joshua Tree,CA,34.13,-116.31|Primm,NV,35.61,-115.39|Tonopah,NV,38.07,-117.23|Ely,NV,39.25,-114.89|Winnemucca,NV,40.97,-117.74|Kingman,AZ,35.19,-114.05|Sedona,AZ,34.87,-111.76|Grand Canyon Village,AZ,36.05,-112.14|Quartzsite,AZ,33.66,-114.23|Page,AZ,36.91,-111.46|St. George,UT,37.10,-113.58|Cedar City,UT,37.68,-113.06|Beaver,UT,38.28,-112.64|Moab,UT,38.57,-109.55|Springdale,UT,37.19,-112.99|Grants Pass,OR,42.44,-123.33|Bend,OR,44.06,-121.31`;
 let CARS=[];
 const SOON=[['Rivian','R3X','first R3 to launch, specs not out'],['Rivian','R3','after R3X, specs not out'],['Rivian','R2 Standard (smaller battery)','late 2027']];
-const TT=[['cargo','Cargo trailer',4000,14,.55],['dump','Dump trailer',7000,14,.1],['flatbed','Flatbed trailer',5000,20,.2],['fifth','Fifth wheel',12000,33,.75],['travel','Travel trailer',6500,26,.65],['boat','Boat trailer',4500,22,.25],['pwc','Personal watercraft (PWC) trailer',2000,14,.1],['camper','Truck camper (slide-in)',3000,10,.45],['toy','Toy hauler',9000,28,.7],['popup','Pop-up camper',2500,18,.15],['teardrop','Teardrop camper',1500,12,.12],['utility','Open utility trailer',2000,12,.15],['car','Car hauler',6000,20,.3],['horse','Horse trailer',7000,20,.6],['equip','Equipment trailer',5000,18,.12],['other','Other trailer',4000,16,.35]];
+const TT=[['cargo','Cargo trailer',4000,14,.55,10],['dump','Dump trailer',7000,14,.1,5],['flatbed','Flatbed trailer',5000,20,.2,5],['fifth','Fifth wheel',12000,33,.75,13],['travel','Travel trailer',6500,26,.65,11],['boat','Boat trailer',4500,22,.25,10],['pwc','Personal watercraft (PWC) trailer',2000,14,.1,5],['camper','Truck camper (slide-in)',3000,10,.45,11],['toy','Toy hauler',9000,28,.7,12],['popup','Pop-up camper',2500,18,.15,5],['teardrop','Teardrop camper',1500,12,.12,5],['utility','Open utility trailer',2000,12,.15,5],['car','Car hauler',6000,20,.3,5],['horse','Horse trailer',7000,20,.6,10],['equip','Equipment trailer',5000,18,.12,5],['other','Other trailer',4000,16,.35,10]];
+const HTS=[5,10,11,12,13,14,15,16,17,18,19,20];
 const TTm=Object.fromEntries(TT.map(t=>[t[0],t]));
 const NB=[['EV chargers','EV charging station'],['Gas','gas station'],['Diesel','diesel fuel'],['RV dump','RV dump station'],['Fresh water','RV potable water fill']];
 
@@ -249,7 +250,7 @@ const save=()=>{try{localStorage.setItem('rangeGarage.v1',JSON.stringify(S))}cat
 const plus=()=>S.plan==='plus',AC=()=>plus()?S.cars:S.cars.slice(0,1),AT=()=>plus()?S.trailers:S.trailers.slice(0,1);
 const car=()=>AC().find(c=>c.id===S.sel)||AC()[0];
 const trl=()=>AT().find(t=>t.id===S.trip.trailer)||null;
-function towF(){const t=trl();if(!t)return 1;const d=TTm[t.type]||TTm.other;return 1+(+t.lb||0)/1000*.04+d[4]*(.8+.2*(+t.ft||d[3])/d[3])}
+function towF(){const t=trl();if(!t)return 1;const d=TTm[t.type]||TTm.other;return 1+(+t.lb||0)/1000*.04+d[4]*(.8+.2*(+t.ft||d[3])/d[3])*(.4+.6*(+t.ht||d[5])/d[5])}
 const SPD={60:.94,65:1,70:1.07,75:1.15},WX={mild:1,hot:1.08,cold:1.22,freezing:1.38};
 
 /* ---------- network ---------- */
@@ -449,7 +450,8 @@ function renderEditors(){
  $('trls').innerHTML=S.trailers.length?S.trailers.map((t,i)=>`<div class="card${lk(i)}"><div class="hd"><span>${lk(i)?'Needs Plus':esc(TTm[t.type]?.[1]||'Trailer')}</span><button class="x" data-rmt="${t.id}" aria-label="Remove trailer">×</button></div>
   <label class="f">Nickname<select data-t="${t.id}" data-k="nick">${TNICK.map(n=>`<option value="${esc(n)}" ${n===(t.nick||'')?'selected':''}>${n?esc(n):'None'}</option>`).join('')}</select></label>
   <label class="f">Type<select data-t="${t.id}" data-k="type">${TT.map(x=>`<option value="${x[0]}" ${x[0]===t.type?'selected':''}>${x[1]}</option>`).join('')}</select></label>
-  <div class="row"><label class="f">Loaded weight<select data-t="${t.id}" data-k="lb">${opts(rng(500,18000,500),t.lb,x=>x.toLocaleString()+' lb')}</select></label><label class="f">Length<select data-t="${t.id}" data-k="ft">${opts(rng(6,45,1),t.ft,x=>x+' ft')}</select></label></div></div>`).join(''):'<p class="mut">No trailers saved.</p>';
+  <div class="row"><label class="f">Loaded weight<select data-t="${t.id}" data-k="lb">${opts(rng(500,18000,500),t.lb,x=>x.toLocaleString()+' lb')}</select></label><label class="f">Length<select data-t="${t.id}" data-k="ft">${opts(rng(10,45,1),t.ft,x=>x+' ft')}</select></label></div>
+  <label class="f">Height<select data-t="${t.id}" data-k="ht">${opts(HTS,t.ht??(TTm[t.type]||TTm.other)[5],x=>x+' ft')}</select></label></div>`).join(''):'<p class="mut">No trailers saved.</p>';
  $('addCar').textContent=plus()||!S.cars.length?'Add':'Use this car';$('addTrl').textContent=plus()||!S.trailers.length?'Add':'Use this trailer';
  const R=S.set,f=(k,l,vals,fmt)=>`<label class="f">${l}<select data-s="${k}">${opts(vals,R[k],fmt)}</select></label>`,money=x=>'$'+x.toFixed(2),sel=(k,l,o)=>`<label class="f">${l}<select data-s="${k}">${o.map(([v,t])=>`<option value="${v}" ${String(R[k])===String(v)?'selected':''}>${t}</option>`).join('')}</select></label>`;
  const tms=[];for(let m=0;m<1440;m+=30)tms.push(String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'));
@@ -520,7 +522,7 @@ document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;
  if(t.classList.contains('pl')){const s=S.trip.stops[+t.dataset.i];s.place=t.value;delete s.lon;delete s.lat;showSug(t);return}
  if(t.dataset.i!=null){S.trip.stops[+t.dataset.i][k]=t.value}
  else if(t.dataset.c){const c=S.cars.find(x=>x.id===t.dataset.c);c[k]=k==='nick'?t.value:(parseFloat(t.value)||c[k])}
- else if(t.dataset.t){const x=S.trailers.find(q=>q.id===t.dataset.t);if(k==='nick')x.nick=t.value;else if(k==='type'){x.type=t.value;x.name=TTm[t.value][1];x.lb=TTm[t.value][2];x.ft=TTm[t.value][3];renderEditors()}else x[k]=parseFloat(t.value)||x[k]}
+ else if(t.dataset.t){const x=S.trailers.find(q=>q.id===t.dataset.t);if(k==='nick')x.nick=t.value;else if(k==='type'){x.type=t.value;x.name=TTm[t.value][1];x.lb=TTm[t.value][2];x.ft=TTm[t.value][3];x.ht=TTm[t.value][5];renderEditors()}else x[k]=parseFloat(t.value)||x[k]}
  else if(t.id==='tow')S.trip.trailer=t.value;
  else if(t.id==='carSel')S.sel=t.value;
  else if(t.id==='mk'||t.id==='md'){fillPick(t.id);return}else if(t.id==='vr'||t.id==='ttype')return;
@@ -541,7 +543,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  else if(b.dataset.rmt){S.trailers=S.trailers.filter(t=>t.id!==b.dataset.rmt);if(S.trip.trailer===b.dataset.rmt)S.trip.trailer=''}
  else if(b.id==='addStop')st.splice(st.length-1,0,{place:''});
  else if(b.id==='round'){const a=st[0];st.push({place:a.place,lon:a.lon,lat:a.lat,charge:true});refit=true}
- else if(b.id==='addTrl'){const d=TTm[$('ttype').value]||TTm.other,id=uid(),t={id,name:d[1],type:d[0],lb:d[2],ft:d[3]};if(plus()||!S.trailers.length)S.trailers.push(t);else S.trailers[0]=t;S.trip.trailer=id}
+ else if(b.id==='addTrl'){const d=TTm[$('ttype').value]||TTm.other,id=uid(),t={id,name:d[1],type:d[0],lb:d[2],ft:d[3],ht:d[5]};if(plus()||!S.trailers.length)S.trailers.push(t);else S.trailers[0]=t;S.trip.trailer=id}
  else if(b.id==='addCar'){const v=$('vr').value,id=uid();let c;if($('mk').value==='custom')c={id,name:'My EV',kwh:80,eff:3,kw:200};else{const m=CARS[+v];if(!m)return;c={id,name:`${m[0]} ${m[3]} (${m[2]})`,kwh:m[6],eff:m[7],kw:m[8],epa:m[5]}}if(plus()||!S.cars.length)S.cars.push(c);else S.cars[0]=c;S.sel=id}
  else if(b.id==='go'){startDrive();return}
  else return;
