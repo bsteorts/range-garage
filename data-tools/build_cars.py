@@ -1,7 +1,10 @@
 import csv,json,re,sys
-YEARS=('2024','2025','2026','2027')
+YEARS=tuple(str(y) for y in range(1998,2028))
 rows=[x for x in csv.DictReader(open(sys.argv[1],encoding='latin-1')) if x['atvType']=='EV' and x['year'] in YEARS and 'robo' not in x['model'].lower()]
 MK={'Vinfast':'VinFast','MINI':'Mini'}
+def BODY(v):
+    v=v.lower()
+    return 'Pickup' if 'pickup' in v else 'Van' if ('van' in v or 'special purpose' in v) else 'SUV' if 'sport utility' in v else 'Wagon' if 'wagon' in v else 'Car'
 DR=lambda d:'RWD' if 'Rear' in d else 'FWD' if 'Front' in d else '4WD' if '4' in d else 'AWD'
 # Manufacturer-published battery capacity: returns (gross_kWh, usable_kWh) or None
 def spec(make,base,model,year,rng):
@@ -130,7 +133,7 @@ for x in rows:
     else: usable=round(rng*cE/100*.89,1);gross=None;est=1
     eff=round(.92*rng/usable,2)
     key=(make,base,yr,mdl,DR(x['drive']),int(rng))
-    out[key]=[make,base,yr,mdl,DR(x['drive']),int(rng),usable,eff,kw(make,base,mdl,usable,rng,yr),gross,est,alias(make,base,mdl,rng),t1080(make,base,mdl,yr,rng)]
+    out[key]=[make,base,yr,mdl,DR(x['drive']),int(rng),usable,eff,kw(make,base,mdl,usable,rng,yr),gross,est,alias(make,base,mdl,rng),t1080(make,base,mdl,yr,rng),BODY(x['VClass'])]
 # ---- simple display names: [.., 13 trim label]
 RENAME={('GMC','Sierra'):'Sierra EV',('Chevrolet','Silverado'):'Silverado EV',('Chevrolet','Equinox'):'Equinox EV',('Chevrolet','Blazer'):'Blazer EV'}
 import re as _re
@@ -165,7 +168,7 @@ def trim_label(r):
     return t
 rows2=[]
 for r in out.values():
-    r=r+[trim_label(r)]
+    r=r[:13]+[trim_label(r),r[13]]
     if r[0]=='Kia' and r[1]=='EV9':
         m=r[3].lower()
         if 'gt-line' in m: r[13]='GT-Line'
@@ -173,20 +176,33 @@ for r in out.values():
         elif 'standard' in m: r[13]='Light'
         elif 'long range rwd' in m: r[13]='Light Long Range'
         elif 'long range awd' in m:
-            rows2.append(r[:13]+['Wind']);r=r[:13]+['Land']
+            rows2.append(r[:13]+['Wind',r[14]]);r=r[:13]+['Land',r[14]]
         r[11]=''
     if r[0]=='GMC' and r[1]=='Sierra': continue   # replaced below with GMC's real trims
     r[1]=RENAME.get((r[0],r[1]),r[1])
     rows2.append(r)
 def gm(year,trim,rng,pack,kwp):
     g,u={'std':(120,119),'ext':(170,170),'max':(205,205)}[pack]
-    return ['GMC','Sierra EV',year,'Sierra EV '+trim,'4WD',rng,u,round(.92*rng/u,2),kwp,g,0,'',0,trim]
+    return ['GMC','Sierra EV',year,'Sierra EV '+trim,'4WD',rng,u,round(.92*rng/u,2),kwp,g,0,'',0,trim,'Pickup']
 SIERRA={2024:[('Denali Edition 1 Max Range',440,'max',350)],
  2025:[('Denali Extended Range',390,'ext',350),('Denali Max Range',440,'max',350)],
  2026:[('Elevation Standard Range',283,'std',220),('Elevation Extended Range',410,'ext',300),('AT4 Extended Range',385,'ext',350),('AT4 Max Range',478,'max',350),('Denali Standard Range',283,'std',220),('Denali Extended Range',385,'ext',350),('Denali Max Range',478,'max',350)],
  2027:[('Elevation Standard Range',283,'std',220),('Elevation Extended Range',396,'ext',300),('AT4 Extended Range',396,'ext',350),('AT4 Max Range',478,'max',350),('Denali Extended Range',396,'ext',350),('Denali Max Range',478,'max',350)]}
 for y,lst in SIERRA.items():
     for t,rg,pk,k in lst: rows2.append(gm(y,t,rg,pk,k))
+# vehicles exempt from EPA testing (over 8,500 lb GVWR): maker-published specs
+def man(make,base,year,trim,drive,rng,kwh,kwp,body,t=0):
+    return [make,base,year,base+' '+trim,drive,rng,kwh,round(.92*rng/kwh,2),kwp,kwh,0,'',t,trim,body]
+for y in (2025,2026,2027):
+    for t in ('Luxury','Sport','Premium Luxury','Premium Sport'):
+        rows2.append(man('Cadillac','Escalade IQ',y,t,'AWD',460 if y==2025 else 465,205,350,'SUV'))
+        if y>=2026: rows2.append(man('Cadillac','Escalade IQL',y,t,'AWD',460,205,350,'SUV'))
+for y in (2022,2023): rows2.append(man('Ford','E-Transit',y,'Cargo Van','RWD',126,68,115,'Van'))
+for y in (2024,2025,2026,2027): rows2.append(man('Ford','E-Transit',y,'Cargo Van','RWD',159,89,176,'Van'))
+for y in (2025,2026): rows2.append(man('Ram','ProMaster EV',y,'Cargo Van','FWD',162,110,150,'Van'))
+for y in (2024,2025,2026):
+    rows2.append(man('Rivian','Commercial Van',y,'Delivery 500','FWD',161,100,100,'Van'))
+    rows2.append(man('Rivian','Commercial Van',y,'Delivery 700','FWD',160,100,100,'Van'))
 # drive in name when a model-year mixes drivetrains; merge duplicates (keep best range)
 import collections as _c
 drives=_c.defaultdict(set)

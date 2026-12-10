@@ -93,7 +93,15 @@ body.pcol #showP{display:inline-flex}body.driving #showP{display:none!important}
 #carM.on{display:flex}
 #carM .box{background:var(--bg);border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));width:min(560px,100%);display:grid;gap:10px;max-height:94dvh;overflow:auto}
 @media(min-width:900px){#carM{align-items:center}#carM .box{border-radius:20px}}
-#carM h3{margin:0;font-size:22px;font-weight:800}
+#carM h3,#allM h3{margin:0;font-size:22px;font-weight:800}
+#allM{position:fixed;inset:0;z-index:31;background:rgba(10,15,25,.45);display:none;align-items:flex-end;justify-content:center}
+#allM.on{display:flex}
+#allM .box{background:var(--bg);border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));width:min(620px,100%);display:grid;gap:10px;height:94dvh;overflow:auto;align-content:start}
+@media(min-width:900px){#allM{align-items:center}#allM .box{border-radius:20px;height:88dvh}}
+.amk{border-bottom:1px solid var(--line)}.amk>summary{font-size:18px;font-weight:800;padding:12px 2px;min-height:48px;color:var(--ink)}
+.amd details{margin-left:10px}.amd summary{font-weight:700;padding:8px 2px;color:var(--ink)}
+.trimb{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:none;padding:10px 12px 10px 22px;min-height:44px;font-size:15px}
+.trimb:hover{background:var(--soft)}
 .spec{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .spec div{background:var(--soft);border-radius:12px;padding:10px 12px}
 .spec b{display:block;font-size:20px;font-weight:800;line-height:1.15}.spec span{font-size:13px;color:var(--mut)}
@@ -115,8 +123,15 @@ h2{font-size:18px;font-weight:800;margin:20px 0 8px;line-height:1.2}
   <label class="f">Trim<select id="vr"></select></label>
   <div class="spec" id="cspec" hidden></div>
   <span class="mut" id="cnote" hidden></span>
+  <button class="linkb" id="seeAll2" style="justify-self:start;min-height:40px">See every EV, by type</button>
   <div class="macts"><button class="btn pri" id="cUse">Use this car</button><button class="btn" id="cAdd">Add as another car</button><button class="btn" id="cX">Cancel</button></div>
   <span class="mut" id="mcount"></span>
+</div></div>
+<div id="allM" role="dialog" aria-label="Every EV"><div class="box">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Every EV</h3><button class="btn" id="allX">Close</button></div>
+  <span class="mut" id="allN"></span>
+  <div class="chips2" id="allF"></div>
+  <div id="allL"></div>
 </div></div>
 <aside id="panel" aria-label="Trip planner">
   <button id="handle" aria-label="Drag up or down to resize the panel"><i></i></button>
@@ -226,7 +241,8 @@ td.n,th.n{text-align:right}tr.best td:first-child{font-weight:800;color:var(--bl
   <h2>Cars</h2>
   <div class="cards" id="cars"></div>
   <button class="btn pri" id="addCar" style="margin-top:10px;width:100%">Add a car</button>
-  <p class="mut">Every EV rated by the EPA for 2024 to 2027, by year, make, model, trim, battery and drivetrain. Coming soon: Rivian R3X and R3, and the R2 Standard with the smaller battery.</p>
+  <button class="btn" id="seeAll" style="margin-top:8px;width:100%">See every EV</button>
+  <p class="mut">Every EV rated by the EPA, every year, plus the heavy trucks, SUVs and vans the EPA doesn't rate (Escalade IQ, E-Transit, ProMaster EV, Rivian van) from their makers' specs. Coming soon: Rivian R3X and R3, and the R2 Standard with the smaller battery.</p>
   <p class="mut">Range is the official EPA figure. Battery size is the manufacturer's published figure where there is one, and marked "estimated" where there isn't. Plans assume about 92% of EPA range at 65 mph, adjusted for speed, weather and towing. Fast-charging speed is a typical peak for the model.</p>
   <h2>Trailers</h2>
   <div class="cards" id="trls"></div>
@@ -722,7 +738,7 @@ let PRE={},carMode='replace';
 function trimLabel(c){return c[2]+' '+c[13]+' · '+(c[9]?c[9]+' kWh':'about '+Math.round(c[6])+' kWh')}
 function fillPick(from){
  if(!CARS.length){$('mk').innerHTML='<option>Loading models…</option>';return}
- if(!from){$('mcount').textContent=`${new Set(CARS.map(c=>c[0])).size} brands, ${new Set(CARS.map(c=>c[0]+c[1])).size} models, ${CARS.length} trims, model years 2024 to 2027.`;
+ if(!from){$('mcount').textContent=`${new Set(CARS.map(c=>c[0])).size} brands, ${new Set(CARS.map(c=>c[0]+c[1])).size} models, ${CARS.length} trims, every model year.`;
   const mks=[...new Set(CARS.map(c=>c[0]))].sort();$('mk').innerHTML=mks.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('')+'<option value="custom">Not listed (enter my own)</option>';if(mks.includes(PRE.mk))$('mk').value=PRE.mk}
  const mk=$('mk').value;
  if(mk==='custom'){$('md').innerHTML='<option>—</option>';$('vr').innerHTML='<option>—</option>';showSpec();return}
@@ -744,6 +760,21 @@ function useCar(asNew){const m=CARS[+$('vr').value],custom=$('mk').value==='cust
  if(!add){nc.nick=cur.nick;S.cars[S.cars.indexOf(cur)]=nc}else if(plus()||!S.cars.length)S.cars.push(nc);else S.cars[0]=nc;
  S.sel=id;$('carM').classList.remove('on');renderEditors();renderOut(true);toast(nc.name+' selected')}
 $('carM').addEventListener('click',e=>{if(e.target.id==='carM')$('carM').classList.remove('on')});
+let allBody='All';const BODIES=[['All','All'],['Car','Cars'],['SUV','SUVs'],['Pickup','Pickups'],['Van','Vans'],['Wagon','Wagons']];
+function renderAll(){if(!CARS.length)return;const ix=CARS.map((c,i)=>i).filter(i=>allBody==='All'||CARS[i][14]===allBody);
+ $('allF').innerHTML=BODIES.map(([k,l])=>`<button class="pill" data-ab="${k}" aria-pressed="${allBody===k}">${l}</button>`).join('');
+ const mk={};ix.forEach(i=>{const c=CARS[i];(mk[c[0]]=mk[c[0]]||new Set()).add(c[1])});
+ $('allN').textContent=`${Object.keys(mk).length} brands, ${Object.values(mk).reduce((a,b)=>a+b.size,0)} models, ${ix.length} trims. Tap a make, then a model, then your trim.`;
+ $('allL').innerHTML=Object.keys(mk).sort().map(m=>`<details class="amk" data-mk="${esc(m)}"><summary>${esc(m)} <span class="mut">${mk[m].size} model${mk[m].size>1?'s':''}</span></summary><div class="amd"></div></details>`).join('')}
+$('allL').addEventListener('toggle',e=>{const d=e.target;if(!d.classList||!d.classList.contains('amk')||!d.open)return;const box=d.querySelector('.amd');if(box.childElementCount)return;const m=d.dataset.mk;
+ const ix=CARS.map((c,i)=>i).filter(i=>CARS[i][0]===m&&(allBody==='All'||CARS[i][14]===allBody));const md={};ix.forEach(i=>(md[CARS[i][1]]=md[CARS[i][1]]||[]).push(i));
+ box.innerHTML=Object.keys(md).sort().map(k=>{const l=md[k].sort((a,b)=>CARS[b][2]-CARS[a][2]||CARS[a][13].localeCompare(CARS[b][13]));const ty=[...new Set(l.map(i=>CARS[i][14]))].join(', ');
+  return `<details><summary>${esc(k)} <span class="mut">${esc(ty)} · ${l.length} trim${l.length>1?'s':''}</span></summary>${l.map(i=>`<button class="trimb" data-ai="${i}">${esc(trimLabel(CARS[i]))}</button>`).join('')}</details>`}).join('')},true);
+$('allM').addEventListener('click',e=>{if(e.target.id==='allM'||e.target.id==='allX'){$('allM').classList.remove('on');return}
+ const f=e.target.closest('[data-ab]');if(f){allBody=f.dataset.ab;renderAll();return}
+ const t=e.target.closest('[data-ai]');if(t){const c=CARS[+t.dataset.ai];$('allM').classList.remove('on');if(!$('carM').classList.contains('on'))openCarM(plus()&&S.cars.length?'add':'replace');PRE={y:c[2],mk:c[0],md:c[1],trim:c[3],tl:c[13]};fillPick();}});
+const openAll=()=>{renderAll();$('allM').classList.add('on')};
+$('seeAll2').onclick=openAll;$('seeAll').onclick=openAll;
 fillPick();
 addEventListener('resize',()=>{size();drawChart();setSheet(sheet)});
 new MutationObserver(()=>{req();drawChart()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
