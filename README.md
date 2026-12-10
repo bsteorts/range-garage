@@ -15,6 +15,8 @@ A map-first EV road-trip planner for households with more than one EV, and for t
 - Start trip: follows device GPS where available (simulated drive otherwise) with a guide-sign banner, next-charge prompt, live battery estimate and a typical speed limit sign
 - Waze-style driver reports (traffic, police, crash, construction, stopped vehicle, hazard, road closed), shared between users and shown as alerts ahead while driving
 - Links near each stop for gas, diesel, RV dump stations and fresh water
+- Real DC fast chargers (when `app/chargers.json` is present): every public DC fast station on the map, with an icon showing its number of fast chargers, colored by network and faded if it doesn't fit your plug. Tap one for its network, plug types (CCS / NACS / CHAdeMO), max kW, number of chargers and a pull-through icon (yes / no / unknown)
+- The trip planner stops only at real stations within 1.5 mi of the route that fit your car's charge port (set per car in Garage; an optional "I carry an adapter" rule adds the other plug). Charge time uses the station's kW, and each stop adds a small detour estimate. Without `chargers.json`, stops are estimated spots and the app says so
 
 ## Run it
 
@@ -34,7 +36,9 @@ Then open http://localhost:8000. Opening the file directly won't work, because t
 | `app/index.html` | The whole app: UI, map renderer (canvas), router, trip planner, drive preview |
 | `app/net.json` | US highway graph: nodes, road sequences with names, connector links, ~680 places |
 | `app/base.json` | US land outline, state borders and state label points |
+| `app/chargers.json` | DC fast chargers from `fetch_chargers.py` (not in the repo yet: needs developer.nlr.gov) |
 | `app/cars.json` | EV catalog from EPA: `[make, model, year, trim, drive, EPA range mi, usable kWh, mi/kWh at 65 mph*, peak kW, published battery kWh or null, estimated flag, trim name, official 10–80% minutes or 0]` |
+| `data-tools/fetch_chargers.py` | Builds `chargers.json` from the DOE station API (developer.nlr.gov) |
 | `data-tools/build_graph.py` | Builds `net.json` from Natural Earth roads and populated places |
 | `data-tools/build_cars.py` | Builds `cars.json` from the EPA `vehicles.csv` |
 | `data-tools/build_base.js` | Builds `base.json` from us-atlas |
@@ -47,6 +51,16 @@ Reports are stored with the artifact's `db` capability: one document per user at
 
 Speed limits are typical values: each state's usual interstate limit, capped at 65 mph near big cities, with lower values for US and state highways. Posted limits need a real speed-limit data source.
 
+## Estimated numbers
+
+These are estimates, not official figures, and the app labels them:
+- A station's max kW when the DOE record lists no power: the network's typical figure (250 Tesla, 350 Electrify America, 150 others), shown as "about … (estimate)"
+- A car's charge port when you haven't set it: guessed from the make (Tesla → NACS, Nissan Leaf before 2026 → CHAdeMO, everything else → CCS), shown as "guessed"
+- The detour to a station: 2 × its distance from the highway line at about 40 mph
+- Without `chargers.json`: charge stops are evenly spaced estimated spots, not stations
+
+Not available from any source the app uses: live charger availability ("4/6 free"). The DOE data has no live status.
+
 ## Rebuild the data
 
 ```
@@ -55,6 +69,9 @@ curl -LO https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/g
 curl -LO https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_populated_places_simple.geojson
 (cd data-tools && npm i all-the-cities && node build_places.js > ../places_na.json)
 python3 data-tools/build_graph.py ne_10m_roads.geojson places_na.json app/net.json
+
+# DC fast chargers (DOE Alternative Fuels Data Center API; DEMO_KEY works for one pull)
+NLR_API_KEY=DEMO_KEY python3 data-tools/fetch_chargers.py
 
 # EV catalog (EPA fueleconomy.gov)
 curl -LO https://www.fueleconomy.gov/feg/epadata/vehicles.csv.zip && unzip vehicles.csv.zip
@@ -66,7 +83,7 @@ cd data-tools && npm i us-atlas@3.0.1 world-atlas@2.0.2 topojson-client@3.1.0 &&
 
 ## Next steps
 
-- Real charging stations from the DOE/NREL station database: network, connectors, max kW, pull-through
+- Run `fetch_chargers.py` to ship real station data (app support is done; see NEXT_STEPS.md)
 - RV dump stations and water fill points from OpenStreetMap
 - Phone app with live GPS navigation and a street-level map
 - Gas, hybrid and diesel vehicles (planned for March)
@@ -77,3 +94,4 @@ cd data-tools && npm i us-atlas@3.0.1 world-atlas@2.0.2 topojson-client@3.1.0 &&
 - Places: GeoNames (CC BY 4.0) via all-the-cities
 - State outlines: us-atlas (from US Census Bureau cartographic boundaries)
 - Vehicle data: US EPA / DOE fueleconomy.gov
+- Charging stations: US DOE Alternative Fuels Data Center (developer.nlr.gov)

@@ -5,11 +5,17 @@ write app/chargers.json for the app.
 Usage:  NLR_API_KEY=your_key python3 data-tools/fetch_chargers.py
         (DEMO_KEY works for a one-off pull; get a free key at developer.nlr.gov/signup)
 
-Output: list of [lon, lat, max_kw, dc_ports, network_index, plug_mask, vehicle_class, name, city_state, id]
+Output: {"networks": [...], "stations": [[lon, lat, max_kw, dc_ports, network_index, plug_mask,
+         vehicle_class, name, city_state, id, kw_estimated, pull_through], ...], "fetched": "YYYY-MM-DD"}
         plug_mask bits: 1 = CCS (J1772COMBO), 2 = NACS (TESLA), 4 = CHAdeMO
-        vehicle_class: 0 = unknown/passenger, 1 = medium duty, 2 = heavy duty (larger vehicles fit)
+        vehicle_class: 0 = not stated, 1 = medium duty, 2 = heavy duty (from maximum_vehicle_class)
+        kw_estimated: 1 when the station record has no power figure and max_kw is the network's
+                      typical figure (an ESTIMATE, shown as "about" in the app), else 0
+        pull_through: 1 yes, 0 no, -1 unknown. Only set when the record carries an explicit
+                      pull-through field; vehicle class is never used to guess it.
+        Live availability ("4/6 free") is not in this dataset.
 """
-import json, os, sys, urllib.request
+import datetime, json, os, sys, urllib.request
 
 KEY = os.environ.get('NLR_API_KEY', 'DEMO_KEY')
 URL = ('https://developer.nlr.gov/api/alt-fuel-stations/v1.json?api_key=%s'
@@ -17,6 +23,7 @@ URL = ('https://developer.nlr.gov/api/alt-fuel-stations/v1.json?api_key=%s'
 OUT = os.path.join(os.path.dirname(__file__), '..', 'app', 'chargers.json')
 
 def max_kw(s):
+    """Return (kw, estimated)."""
     best = 0.0
     def walk(x):
         nonlocal best
@@ -29,8 +36,18 @@ def max_kw(s):
     walk(s.get('ev_charging_units')); walk(s.get('ev_dc_fast_power_kw'))
     if not best:  # fall back on the network's typical figure
         net = (s.get('ev_network') or '').lower()
-        best = 250 if 'tesla' in net else 350 if 'electrify' in net else 150
-    return round(best)
+        return (250 if 'tesla' in net else 350 if 'electrify' in net else 150), 1
+    return round(best), 0
+
+def pull_through(s):
+    """1/0 from any explicit pull-through field in the record, else -1 (unknown)."""
+    for k, v in s.items():
+        if 'pull' not in k.lower(): continue
+        if isinstance(v, bool): return int(v)
+        if isinstance(v, (int, float)) and v in (0, 1): return int(v)
+        if isinstance(v, str) and v.strip().lower() in ('y', 'yes', 'true'): return 1
+        if isinstance(v, str) and v.strip().lower() in ('n', 'no', 'false'): return 0
+    return -1
 
 def main():
     print('downloading', URL.replace(KEY, '***'), file=sys.stderr)
@@ -44,9 +61,15 @@ def main():
         net = s.get('ev_network') or 'Non-Networked'
         if net not in nets: nets.append(net)
         vc = {'MD': 1, 'HD': 2}.get((s.get('maximum_vehicle_class') or '').upper(), 0)
-        out.append([round(s['longitude'], 5), round(s['latitude'], 5), max_kw(s), int(s.get('ev_dc_fast_num') or 0),
-                    nets.index(net), mask, vc, s.get('station_name', ''), '%s, %s' % (s.get('city', ''), s.get('state', '')), s.get('id')])
-    json.dump({'networks': nets, 'stations': out}, open(OUT, 'w'), separators=(',', ':'))
+        kw, est = max_kw(s)
+        out.append([round(s['longitude'], 5), round(s['latitude'], 5), kw, int(s.get('ev_dc_fast_num') or 0),
+                    nets.index(net), mask, vc, s.get('station_name', ''), '%s, %s' % (s.get('city', ''), s.get('state', '')), s.get('id'),
+                    est, pull_through(s)])
+    json.dump({'networks': nets, 'stations': out, 'fetched': datetime.date.today().isoformat()},
+              open(OUT, 'w'), separators=(',', ':'))
+    n_est = sum(r[10] for r in out); n_pt = sum(1 for r in out if r[11] >= 0)
     print(len(out), 'stations,', len(nets), 'networks ->', OUT, file=sys.stderr)
+    print('  max kW estimated (no power in record):', n_est, file=sys.stderr)
+    print('  pull-through known:', n_pt, '(the rest show "unknown")', file=sys.stderr)
 
 if __name__ == '__main__': main()

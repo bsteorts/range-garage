@@ -6,12 +6,25 @@ Run `python3 data-tools/fetch_chargers.py` to write `app/chargers.json`: every p
 in the US and Canada with network, plug types (CCS / NACS / CHAdeMO), max kW, number of fast ports,
 and max vehicle class (medium/heavy duty = larger vehicles and trailers likely fit).
 
-Then in the app:
-- Charger pins with the port count on the icon (for example "6"), network color, plug badges.
-- Planner candidates = real stations within ~1.5 mi of the route that match the car's plug
-  (NACS cars: NACS + CCS with adapter; CCS cars: CCS + Tesla Superchargers open to all with adapter, user setting).
-- Charge time uses min(station kW, car kW).
-- Live availability ("4/6") is not in this dataset; it needs a live feed (Google Places API EV charge options) in the phone app.
+**Status (Dec 9, 2026): app side done on branch `real-chargers`; data not fetched yet.**
+developer.nlr.gov is still refused by the session's network proxy, even after it was added to the
+allowed domains (the change probably applies only to new sessions). Next session: run the script,
+check the printed counts (stations, estimated kW, pull-through known), commit `app/chargers.json`,
+and publish it with the app.
+
+Done in the app (turns on automatically when `app/chargers.json` exists):
+- Charger icons with the fast-charger count, network color, faded when the plug doesn't fit; dots when zoomed out.
+- Tap for network, plug types, max kW (marked "estimate" when the record has none), charger count,
+  pull-through icon (yes / no / unknown) and medium/heavy-duty vehicle class.
+- Planner uses only real stations within 1.5 mi of the route that fit the car's port; per-car
+  "Charge port" setting (guessed from make until set); "Plug adapter" rule adds the other plug.
+- Charge time uses min(station kW, car's curve); clear warning when a leg has no fitting station.
+
+Still open:
+- Live availability ("4/6") is not in the DOE data. A live feed is needed (per-network OCPI feeds,
+  which NEVI-funded stations must publish, or a commercial API).
+- Pull-through: the DOE record may not carry it for most stations; those show "unknown".
+- Tesla Superchargers open to other brands aren't separated from Tesla-only sites in the DOE data.
 
 ## 2. RV + towing data (needs an Overpass server or download.geofabrik.de)
 overpass-api.de bans shared cloud servers. `overpass.kumi.systems` is allowed but its database was down
