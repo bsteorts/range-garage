@@ -64,7 +64,15 @@ Still open:
 - Routing covers only the US, Canada and Mexico highway map; addresses are snapped to the nearest highway node,
   so the last few miles to a street address are estimated (straight line × 1.25).
 
-## 4. Other ideas
+## 4. Map
+**Done on branch `map-ux`:** deep zoom, charger groups, list for sites at one spot, layers panel with filters,
+"Add as a stop" from a charger card, popups with a close button that stay above the phone bottom sheet.
+Still open:
+- The base map is Natural Earth highways only, so zoomed all the way in there are no streets under the
+  chargers. A street-level base map (Mapbox tiles through the connector, or the phone app) would fix that.
+- Network filter (e.g. only Electrify America + Tesla) in the layers panel.
+
+## 5. Other ideas
 - Live charger availability: needs a live feed (OCPI feeds from networks, or a commercial API).
 - Phone app with live GPS navigation and a street-level map.
 - Gas, hybrid and diesel vehicles (planned for March).

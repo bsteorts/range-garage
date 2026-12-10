@@ -36,6 +36,14 @@ button{cursor:pointer}
 .ctl svg{width:22px;height:22px}
 #pop{position:fixed;z-index:8;background:var(--bg);border-radius:14px;box-shadow:var(--sh);padding:12px 14px;width:min(300px,86vw);display:none;font-size:15px}
 #pop b{display:block;font-size:17px}
+#pop{padding-top:14px;max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow:auto}#pop .px{position:absolute;top:6px;right:6px;width:36px;height:36px;border:0;border-radius:10px;background:var(--soft);font-size:20px;line-height:1;display:grid;place-items:center}
+#pop .pin{padding-right:34px}#pop .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#pop .acts button{flex:1 1 auto;min-height:40px;border-radius:10px;border:0;background:var(--soft);font-weight:700;font-size:14px;padding:6px 10px}#pop .acts button.pri{background:var(--blue);color:#fff}
+#pop .back{border:0;background:none;color:var(--blue);font-weight:700;padding:0 0 6px;font-size:14px}
+.chl{list-style:none;margin:8px 0 0;padding:0;max-height:min(46vh,360px);overflow:auto}.chl li button{display:grid;grid-template-columns:14px minmax(0,1fr) auto;min-height:48px;gap:8px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:9px 2px;border-top:1px solid var(--line)}
+.chl .dot{width:12px;height:12px;border-radius:50%}.chl b{font-size:15px!important;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}.chl .k{font-weight:800;font-size:13px;white-space:nowrap}.chl .off{opacity:.5}
+#lay{position:fixed;z-index:9;right:max(70px,calc(env(safe-area-inset-right) + 70px));top:max(14px,env(safe-area-inset-top));width:min(300px,calc(100vw - 90px));background:var(--bg);border-radius:14px;box-shadow:var(--sh);padding:12px 14px;display:none;font-size:15px}
+#lay.on{display:block;overflow:auto}#lay h4{margin:0 0 6px;font-size:16px}#lay .tg{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+#lay .tg input{width:22px;height:22px;accent-color:var(--blue)}#lay .kws{display:flex;flex-wrap:wrap;gap:6px;padding:6px 0 4px}#lay .leg{font-size:13px;color:var(--mut);margin-top:8px;line-height:1.4}
 </style>
 <canvas id="map" aria-label="Route map"></canvas>
 <div id="load"><div><b>Range Garage</b><span class="mut" id="lp">Loading highway map…</span></div></div>
@@ -43,9 +51,11 @@ button{cursor:pointer}
   <button id="zin" aria-label="Zoom in">+</button>
   <button id="zout" aria-label="Zoom out">−</button>
   <button id="repBtn" aria-label="Report something on the road"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 3l10 18H2z"/><path d="M12 9v6" stroke="#f97316" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="18" r="1.3" fill="#f97316"/></svg></button>
+  <button id="layBtn" aria-label="Map layers and charger filters" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3 2 8.5 12 14l10-5.5z"/><path d="m2 13 10 5.5L22 13"/></svg></button>
   <button id="fit" aria-label="Show whole route"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
 </div>
 <div id="pop" role="dialog"></div>
+<div id="lay" role="dialog" aria-label="Map layers"></div>
 <style>
 #repBtn{background:#f97316!important;color:#fff}
 #rep{position:fixed;inset:0;z-index:30;background:rgba(10,15,25,.45);display:none;align-items:flex-end;justify-content:center}
@@ -340,7 +350,7 @@ const CAR_EV9={plug:'NACS',adapters:1,id:'c-ev9',name:'2026 Kia EV9 Light Long R
 const DEF={plan:'free',cars:[CAR_SIERRA,CAR_EV9],sel:'c-sierra',
  trailers:[{id:'tt1',name:'Our travel trailer',type:'travel',lb:6500,ft:26}],
  trip:{leave:'08:00',trailer:'',stops:[{place:'Los Angeles, CA',soc:100},{place:'Monterey, CA',charge:true,night:true,soc:90},{place:'Los Angeles, CA',charge:true}]},
- set:{reserve:10,low:5,buffer:20,max:80,charger:350,speed:65,weather:'mild',home:0.30,fast:0.52}};
+ set:{reserve:10,low:5,buffer:20,max:80,charger:350,speed:65,weather:'mild',home:0.30,fast:0.52,chOn:1,chFit:0,chMin:0}};
 let S;try{S=JSON.parse(localStorage.getItem('rangeGarage.v1'))}catch(e){}
 if(!S||!S.cars||!S.trip)S=structuredClone(DEF);
 S.cars=S.cars.map(c=>c.id==='sierra'?{...CAR_SIERRA}:c.id==='ev9'?{...CAR_EV9}:c);S.cars=S.cars.map(c=>c.id==='c-sierra'&&!c.tl?{...CAR_SIERRA,nick:c.nick}:c.id==='c-ev9'&&!c.tl?{...CAR_EV9,nick:c.nick}:c);if(!S.trip.dep)S.trip.dep={when:'now',time:'08:00'};if(S.sel==='sierra')S.sel='c-sierra';if(S.sel==='ev9')S.sel='c-ev9';
@@ -450,12 +460,27 @@ function chHTML(j,extra){const s=CH[j],cr=car(),fm=fitMask(cr),fits=!!(s[5]&fm),
   <span>Pull-through</span><b>${ptBadge(pt)}</b>${s[6]?`<span>Larger vehicles</span><b>${s[6]===2?'Heavy-duty':'Medium-duty'} vehicles fit</b>`:''}</div>
   <span class="mut">${fits?'Fits':'Doesn’t fit'} your car (${esc(plugDesc(cr))}). Live availability isn’t in this data.</span>${extra||''}`}
 let CHX=null,CHY=null;
-function drawCh(vx0,vx1,vy0,vy1,z,dk){if(!CH||z<1400)return;const fm=fitMask(car()),big=z>=3500;let n=0;ctx.textAlign='center';ctx.textBaseline='middle';
- inView(CHG,vx0,vx1,vy0,vy1,j=>{const x=sx(CHX[j]),y=sy(CHY[j]);if(x<-20||x>W+20||y<-20||y>H+20)return;const s=CH[j],fits=s[5]&fm;ctx.globalAlpha=fits?1:.38;
-  if(!big){ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,5,0,7);ctx.fill();ctx.fillStyle=netCol(s[4]);ctx.beginPath();ctx.arc(x,y,3.6,0,7);ctx.fill()}
-  else{const t=String(s[3]||'?');ctx.font='800 12px Overpass,system-ui';const w=Math.max(30,ctx.measureText(t).width+22);ctx.fillStyle='#fff';rr(x-w/2-1.5,y-11.5,w+3,23,7);ctx.fill();ctx.fillStyle=netCol(s[4]);rr(x-w/2,y-10,w,20,6);ctx.fill();
-   ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(x-w/2+9,y-7);ctx.lineTo(x-w/2+4.5,y+1);ctx.lineTo(x-w/2+7.5,y+1);ctx.lineTo(x-w/2+6.5,y+7);ctx.lineTo(x-w/2+11,y-1);ctx.lineTo(x-w/2+8,y-1);ctx.closePath();ctx.fill();ctx.fillText(t,x+5,y+1)}
-  ctx.globalAlpha=1;PINS.push({x,y,p:{k:'ch',j}});if(++n>5000)return false})}
+/* which stations the map shows (map filters only; the planner always uses every fitting station) */
+const chShown=(s,fm)=>(!+S.set.chFit||(s[5]&fm))&&fitKw(s,+S.set.chFit?fm:7)>=(+S.set.chMin||0);
+/* chargers are grouped on screen: a circle with the number of sites where icons would overlap; tap it to zoom in, or list them when they share one spot */
+function drawCh(vx0,vx1,vy0,vy1,z,dk){if(!CH||!+S.set.chOn||z<900)return;const fm=fitMask(car()),big=z>=3500,GX=big?52:22,GY=big?30:22,grid=new Map(),all=[];
+ /* greedy grouping: a site joins the first group whose seed is closer than one icon, else starts a group (no two icons overlap) */
+ inView(CHG,vx0,vx1,vy0,vy1,j=>{const x=sx(CHX[j]),y=sy(CHY[j]);if(x<-30||x>W+30||y<-30||y>H+30)return;const s=CH[j];if(!chShown(s,fm))return;
+  const gx=Math.floor(x/GX),gy=Math.floor(y/GY);let c=null;
+  for(let a=-1;a<=1&&!c;a++)for(let b=-1;b<=1&&!c;b++){const L=grid.get((gx+a)+','+(gy+b));if(L)for(const q of L)if(Math.abs(q.sx-x)<GX&&Math.abs(q.sy-y)<GY){c=q;break}}
+  if(!c){c={js:[],x:0,y:0,sx:x,sy:y};all.push(c);const k=gx+','+gy;let L=grid.get(k);if(!L)grid.set(k,L=[]);L.push(c)}c.js.push(j);c.x+=x;c.y+=y});
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ for(const c of all){const n=c.js.length,x=c.x/n,y=c.y/n;
+  if(n===1){const j=c.js[0],s=CH[j],fits=s[5]&fm;ctx.globalAlpha=fits?1:.4;
+   if(!big){ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,6,0,7);ctx.fill();ctx.fillStyle=netCol(s[4]);ctx.beginPath();ctx.arc(x,y,4.5,0,7);ctx.fill()}
+   else{const t=String(s[3]||'?');ctx.font='800 13px Overpass,system-ui';const w=Math.max(34,ctx.measureText(t).width+24);ctx.fillStyle='#fff';rr(x-w/2-2,y-13,w+4,26,8);ctx.fill();ctx.fillStyle=netCol(s[4]);rr(x-w/2,y-11,w,22,7);ctx.fill();
+    ctx.fillStyle='#fff';const bx=x-w/2+9;ctx.beginPath();ctx.moveTo(bx+1,y-8);ctx.lineTo(bx-4,y+1);ctx.lineTo(bx-1,y+1);ctx.lineTo(bx-2,y+8);ctx.lineTo(bx+3,y-1);ctx.lineTo(bx,y-1);ctx.closePath();ctx.fill();ctx.fillText(t,x+6,y+1)}
+   ctx.globalAlpha=1;PINS.push({x,y,p:{k:'ch',j}});continue}
+  const nf=c.js.filter(j=>CH[j][5]&fm).length,r=Math.min(24,13+Math.log2(n)*2.6);
+  ctx.globalAlpha=nf?1:.55;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,r+2.5,0,7);ctx.fill();ctx.fillStyle=dk?'#334155':'#1f2937';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
+  if(nf){ctx.strokeStyle='#22c55e';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,r-1.5,-Math.PI/2,-Math.PI/2+Math.PI*2*nf/n);ctx.stroke()}
+  ctx.fillStyle='#fff';ctx.font='800 '+(n>99?11:13)+'px Overpass,system-ui';ctx.fillText(n>999?Math.round(n/1000)+'k':String(n),x,y+1);ctx.globalAlpha=1;
+  PINS.push({x,y,r:r+4,p:{k:'chc',js:c.js}})}}
 
 /* ---------- RV dump, water, diesel and low clearances: app/poi.json from data-tools/fetch_osm.py ----------
    dump/water: [lon,lat,name] · diesel: [lon,lat,name,truck stop 1/0] · clear: [lon,lat,height_ft,ref,name,osm_id] */
@@ -664,11 +689,17 @@ const up=e=>{ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;if(!ptr.size)cv.cl
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*.0018))},{passive:false});
 cv.addEventListener('dblclick',e=>zoomAt(e.clientX,e.clientY,2));
-function zoomAt(px,py,f){const z2=Math.max(300,Math.min(80000,V.z*f));const mx=V.x+(px-W/2)/V.z,my2=V.y-(py-H/2)/V.z;V.z=z2;V.x=mx-(px-W/2)/V.z;V.y=my2+(py-H/2)/V.z;req()}
+const ZMAX=4e6;function zoomAt(px,py,f){const z2=Math.max(300,Math.min(ZMAX,V.z*f));const mx=V.x+(px-W/2)/V.z,my2=V.y-(py-H/2)/V.z;V.z=z2;V.x=mx-(px-W/2)/V.z;V.y=my2+(py-H/2)/V.z;req()}
 $('zin').onclick=()=>zoomAt(W/2,H/2,1.8);$('zout').onclick=()=>zoomAt(W/2,H/2,1/1.8);$('fit').onclick=fitRoute;
 function tap(x,y){const pop=$('pop');let hit=null;
- if(placing){const lon=(V.x+(x-W/2)/V.z)/R2,Yv=V.y-(y-H/2)/V.z,lat=(2*Math.atan(Math.exp(Yv))-Math.PI/2)/R2;addReport(placing,lon,lat);placing=null;return}for(const p of PINS)if(Math.hypot(p.x-x,p.y-y)<22)hit=p;
+ if(placing){const lon=(V.x+(x-W/2)/V.z)/R2,Yv=V.y-(y-H/2)/V.z,lat=(2*Math.atan(Math.exp(Yv))-Math.PI/2)/R2;addReport(placing,lon,lat);placing=null;return}const near=PINS.filter(p=>Math.hypot(p.x-x,p.y-y)<(p.r||22));
+ const rank=p=>p.p.k==='stop'||p.p.k==='fast'?3:p.p.k==='rep'?2:1;for(const p of near)if(!hit||rank(p)>=rank(hit))hit=p;
  if(!hit){pop.style.display='none';return}
+ if(rank(hit)===1){const js=[...new Set(near.flatMap(p=>p.p.k==='chc'?p.p.js:p.p.k==='ch'?[p.p.j]:[]))];
+  if(js.length>1){const spread=Math.max(...js.map(j=>hav(CH[j][1],CH[j][0],CH[js[0]][1],CH[js[0]][0])));
+   if(spread>.04&&V.z<ZMAX/2){const cx=js.reduce((a,j)=>a+CHX[j],0)/js.length,cy=js.reduce((a,j)=>a+CHY[j],0)/js.length;flyTo(cx,cy,Math.min(ZMAX,V.z*(js.length>40?3:4)));pop.style.display='none';return}
+   return showPop(chList(js),x,y)}
+  if(js.length===1&&hit.p.k!=='poi')return showPop(chDetail(js[0]),x,y)}
  const P=hit.p;let h='';
  if(P.k==='rep'){const r=P.r;h=`<div style="display:flex;gap:10px;align-items:center">${repSVG(r.t,40)}<div><b>${esc(REPm[r.t][1])}</b><span class="mut">Reported ${ago(r.at)}${r.mine?' by you':' by a driver'}</span></div></div>${r.mine?`<button class="btn" data-unrep="${esc(r.id)}" style="margin-top:8px">Remove my report</button>`:''}`}
  else if(P.k==='ch'){h=chHTML(P.j)}
@@ -676,7 +707,31 @@ function tap(x,y){const pop=$('pop');let hit=null;
  else if(P.k==='fast'&&P.e.stn!=null){const e=P.e;h=`<b><span class="tag">${BOLT.replace('<svg','<svg width="11" height="11"')} Stop ${e.n}</span></b><span class="mut">${pc(e.from)} → ${pc(e.to)} · about ${hm(e.min)} · ${clk(e.clock)}${e.det?' · about '+e.det+' min off the highway':''}</span>`+chHTML(e.stn,nearby(e.near))}
  else if(P.k==='fast'){const e=P.e;h=`<b><span class="tag">${BOLT.replace('<svg','<svg width="11" height="11"')} ${car().dc===false?'Level 2 charge':'Fast charge'}</span></b><b>${e.near?'Near '+esc(e.near):'Mile '+Math.round(e.mile)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · about ${hm(e.min)} · ${clk(e.clock)}</span><span class="mut">Estimated stop: charger data isn't loaded, so this isn't a real station.</span>${nearby(e.near)}`}
  else{const s=S.trip.stops[P.i],a=PLAN.ev.find(e=>e.t==='arrive'&&e.place===s.place);h=`<b>${esc(s.place)}</b><span class="mut">${P.i===0?'Start · leaving with '+(s.soc||100)+'%':(a?'Arrive '+clk(a.clock)+' · battery '+pc(a.soc):'')}${s.charge&&P.i?' · can charge here':''}</span>${nearby(s.place)}`}
- pop.innerHTML=h;pop.style.display='block';const r=pop.getBoundingClientRect();pop.style.left=Math.max(8,Math.min(innerWidth-r.width-8,x-r.width/2))+'px';pop.style.top=Math.max(8,y-r.height-30)+'px';
+ showPop(h,x,y)}
+let popAt=[0,0],popList=null;
+function showPop(h,x,y){const pop=$('pop');if(x!=null)popAt=[x,y];[x,y]=popAt;pop.innerHTML=`<button class="px" aria-label="Close">×</button><div class="pin">${h}</div>`;pop.style.display='block';const r=pop.getBoundingClientRect();
+ pop.style.left=Math.max(8,Math.min(innerWidth-r.width-8,x-r.width/2))+'px';const hb=document.body.classList.contains('driving')?innerHeight:innerHeight-(wideScr()?0:insets().b);pop.style.maxHeight=Math.max(200,hb-16)+'px';pop.style.top=Math.max(8,Math.min(hb-pop.getBoundingClientRect().height-8,y-r.height-30<8?y+30:y-r.height-30))+'px';pop.scrollTop=0}
+function flyTo(X0,Y0,z){const I=insets();V.z=z;V.x=X0-I.l/(2*V.z);V.y=Y0-(I.b-I.t)/(2*V.z);req()}
+function chList(js){const fm=fitMask(car());js=js.slice().sort((a,b)=>(!!(CH[b][5]&fm))-(!!(CH[a][5]&fm))||fitKw(CH[b],fm)-fitKw(CH[a],fm));popList=js;
+ return `<b>${js.length} charging sites here</b><span class="mut">Pick one for details. Faded ones don’t fit your car.</span><ul class="chl">${js.map(j=>{const s=CH[j],f=s[5]&fm;return `<li><button data-chi="${j}" class="${f?'':'off'}"><span class="dot" style="background:${netCol(s[4])}"></span><span><b>${esc(s[7])}</b><span class="mut">${esc(CHN[s[4]]||'')} · ${plugNames(s[5]).join('/')}</span></span><span class="k">${s[3]||'?'} × ${fitKw(s,f?fm:7)} kW</span></button></li>`}).join('')}</ul>`}
+function chDetail(j,fromList){return (fromList?'<button class="back" data-chback="1">‹ All sites here</button>':'')+chHTML(j,`<div class="acts"><button class="pri" data-chadd="${j}">Add as a stop</button>${V.z<ZMAX/4?`<button data-chzoom="${j}">Zoom in</button>`:''}</div>`)}
+$('pop').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();
+ if(b.classList.contains('px')){$('pop').style.display='none';return}
+ if(b.dataset.chi!=null)return showPop(chDetail(+b.dataset.chi,true));
+ if(b.dataset.chback&&popList)return showPop(chList(popList));
+ if(b.dataset.chzoom!=null){const j=+b.dataset.chzoom;flyTo(CHX[j],CHY[j],Math.min(ZMAX,Math.max(V.z*6,120000)));$('pop').style.display='none';return}
+ if(b.dataset.chadd!=null){const s=CH[+b.dataset.chadd],st=S.trip.stops;st.splice(Math.max(1,st.length-1),0,{place:s[7].includes(s[8].split(',')[0])?s[7]:s[7]+', '+s[8],lon:s[0],lat:s[1],charge:true,soc:80});$('pop').style.display='none';renderEditors();renderOut(true);toast('Added as a stop. You’ll charge to 80% there; change it in Trip.');return}
+ if(b.dataset.unrep){removeReport(b.dataset.unrep);$('pop').style.display='none'}});
+function laySet(){const R=S.set,on=!!+R.chOn;$('lay').innerHTML=`<h4>Chargers on the map</h4>
+ <label class="tg"><span>Show chargers</span><input type="checkbox" data-ly="chOn" ${on?'checked':''}></label>
+ <label class="tg"><span>Only ones that fit ${esc(car().nick||'my car')}<span class="mut" style="display:block">${esc(plugNames(fitMask(car())).join(' + '))}</span></span><input type="checkbox" data-ly="chFit" ${+R.chFit?'checked':''}></label>
+ <div class="tg" style="display:block"><span>Minimum power</span><div class="kws">${[[0,'Any'],[50,'50+ kW'],[150,'150+ kW'],[250,'250+ kW']].map(([v,l])=>`<button class="pill" data-lyk="${v}" aria-pressed="${(+R.chMin||0)===v}">${l}</button>`).join('')}</div></div>
+ <p class="leg">Number on a charger: fast chargers at the site. Faded: doesn’t fit your car. Dark circle: several sites (green ring: how many fit); tap it to zoom in or list them. These filters change the map only.</p>`}
+$('layBtn').onclick=()=>{const l=$('lay'),on=!l.classList.contains('on');if(on){laySet();const t=parseFloat(getComputedStyle(l).top)||14;l.style.maxHeight=Math.max(160,innerHeight-insets().b-t-12)+'px'}l.classList.toggle('on',on);$('layBtn').setAttribute('aria-expanded',on)};
+$('lay').addEventListener('change',e=>{const k=e.target.dataset.ly;if(!k)return;S.set[k]=e.target.checked?1:0;save();req()});
+$('lay').addEventListener('click',e=>{const b=e.target.closest('[data-lyk]');if(!b)return;S.set.chMin=+b.dataset.lyk;save();laySet();req()});
+cv.addEventListener('pointerdown',()=>{if($('lay').classList.contains('on')){$('lay').classList.remove('on');$('layBtn').setAttribute('aria-expanded','false')}});
+{
 }
 
 /* ---------- panel ---------- */
