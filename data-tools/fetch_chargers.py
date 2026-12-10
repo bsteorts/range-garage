@@ -3,7 +3,9 @@ DOE Alternative Fuels Data Center (National Laboratory of the Rockies API) and
 write app/chargers.json for the app.
 
 Usage:  NLR_API_KEY=your_key python3 data-tools/fetch_chargers.py
-        python3 data-tools/fetch_chargers.py --file stations.json   # a response saved from a browser
+        python3 data-tools/fetch_chargers.py --file stations.json   # API response saved from a browser,
+                                                                    # or the afdc.energy.gov/data_download JSON/CSV
+        (the data_download file includes Level 2 stations; only stations with DC fast ports are kept)
         (DEMO_KEY works for a one-off pull; get a free key at developer.nlr.gov/signup)
 
 Output: {"networks": [...], "stations": [[lon, lat, max_kw, dc_ports, network_index, plug_mask,
@@ -16,7 +18,7 @@ Output: {"networks": [...], "stations": [[lon, lat, max_kw, dc_ports, network_in
                       pull-through field; vehicle class is never used to guess it.
         Live availability ("4/6 free") is not in this dataset.
 """
-import datetime, json, os, sys, urllib.request
+import csv, datetime, json, os, re, sys, urllib.request
 
 KEY = os.environ.get('NLR_API_KEY', 'DEMO_KEY')
 URL = ('https://developer.nlr.gov/api/alt-fuel-stations/v1.json?api_key=%s'
@@ -50,15 +52,39 @@ def pull_through(s):
         if isinstance(v, str) and v.strip().lower() in ('n', 'no', 'false'): return 0
     return -1
 
+CSV_ALIASES = {'ev_dc_fast_count': 'ev_dc_fast_num', 'ev_dc_fast_charger_num': 'ev_dc_fast_num'}
+
+def load_file(path):
+    """API JSON ({fuel_stations: [...]}), a bare JSON list, or the Data Download CSV."""
+    if path.lower().endswith('.csv'):
+        rows = []
+        with open(path, encoding='utf-8-sig', newline='') as f:
+            for r in csv.DictReader(f):
+                d = {}
+                for k, v in r.items():
+                    if k is None: continue
+                    k = re.sub(r'[^a-z0-9]+', '_', k.strip().lower()).strip('_'); k = CSV_ALIASES.get(k, k)
+                    v = (v or '').strip()
+                    if k in ('latitude', 'longitude'): v = float(v) if v else None
+                    elif k == 'ev_connector_types': v = v.split()
+                    d[k] = v
+                rows.append(d)
+        return {'fuel_stations': rows}
+    data = json.load(open(path, encoding='utf-8'))
+    return {'fuel_stations': data} if isinstance(data, list) else data
+
 def main():
     if sys.argv[1:2] == ['--file']:
-        data = json.load(open(sys.argv[2], encoding='utf-8'))
+        data = load_file(sys.argv[2])
     else:
         print('downloading', URL.replace(KEY, '***'), file=sys.stderr)
         with urllib.request.urlopen(URL, timeout=600) as r: data = json.load(r)
     st = data['fuel_stations']; nets = []; out = []
     for s in st:
         if s.get('latitude') is None: continue
+        try: dc = int(float(s.get('ev_dc_fast_num') or 0))
+        except ValueError: dc = 0
+        if not dc: continue   # Level 2 only (the data_download file has these)
         plugs = s.get('ev_connector_types') or []
         mask = (1 if 'J1772COMBO' in plugs else 0) | (2 if 'TESLA' in plugs else 0) | (4 if 'CHADEMO' in plugs else 0)
         if not mask: continue
@@ -66,7 +92,7 @@ def main():
         if net not in nets: nets.append(net)
         vc = {'MD': 1, 'HD': 2}.get((s.get('maximum_vehicle_class') or '').upper(), 0)
         kw, est = max_kw(s)
-        out.append([round(s['longitude'], 5), round(s['latitude'], 5), kw, int(s.get('ev_dc_fast_num') or 0),
+        out.append([round(s['longitude'], 5), round(s['latitude'], 5), kw, dc,
                     nets.index(net), mask, vc, s.get('station_name', ''), '%s, %s' % (s.get('city', ''), s.get('state', '')), s.get('id'),
                     est, pull_through(s)])
     json.dump({'networks': nets, 'stations': out, 'fetched': datetime.date.today().isoformat()},
