@@ -335,15 +335,17 @@ const carLabel=c=>(c.nick?c.nick+' · ':'')+c.name,trlLabel=t=>t.nick||t.name;
 const BOLT='<svg viewBox="0 0 16 16"><path d="M9 1 3 9h4l-1 6 6-8H8z" fill="currentColor"/></svg>';
 
 /* ---------- state ---------- */
-const CAR_SIERRA={id:'c-sierra',name:'2026 GMC Sierra EV Elevation Standard Range',year:2026,make:'GMC',base:'Sierra EV',trim:'Sierra EV Elevation Standard Range',tl:'Elevation Standard Range',alias:'',drive:'4WD',epa:283,kwh:119,eff:2.19,kw:220,gross:120,est:0};
-const CAR_EV9={id:'c-ev9',name:'2026 Kia EV9 Light Long Range',year:2026,make:'Kia',base:'EV9',trim:'EV9 Long Range RWD',tl:'Light Long Range',alias:'',drive:'RWD',epa:305,kwh:96,eff:2.92,kw:210,gross:99.8,est:0,t1080:24};
+const CAR_SIERRA={plug:'CCS',adapters:2,id:'c-sierra',name:'2026 GMC Sierra EV Elevation Standard Range',year:2026,make:'GMC',base:'Sierra EV',trim:'Sierra EV Elevation Standard Range',tl:'Elevation Standard Range',alias:'',drive:'4WD',epa:283,kwh:119,eff:2.19,kw:220,gross:120,est:0};
+const CAR_EV9={plug:'NACS',adapters:1,id:'c-ev9',name:'2026 Kia EV9 Light Long Range',year:2026,make:'Kia',base:'EV9',trim:'EV9 Long Range RWD',tl:'Light Long Range',alias:'',drive:'RWD',epa:305,kwh:96,eff:2.92,kw:210,gross:99.8,est:0,t1080:24};
 const DEF={plan:'free',cars:[CAR_SIERRA,CAR_EV9],sel:'c-sierra',
  trailers:[{id:'tt1',name:'Our travel trailer',type:'travel',lb:6500,ft:26}],
  trip:{leave:'08:00',trailer:'',stops:[{place:'Los Angeles, CA',soc:100},{place:'Monterey, CA',charge:true,night:true,soc:90},{place:'Los Angeles, CA',charge:true}]},
- set:{reserve:10,low:5,buffer:20,max:80,charger:350,speed:65,weather:'mild',home:0.30,fast:0.52,adapter:0}};
+ set:{reserve:10,low:5,buffer:20,max:80,charger:350,speed:65,weather:'mild',home:0.30,fast:0.52}};
 let S;try{S=JSON.parse(localStorage.getItem('rangeGarage.v1'))}catch(e){}
 if(!S||!S.cars||!S.trip)S=structuredClone(DEF);
 S.cars=S.cars.map(c=>c.id==='sierra'?{...CAR_SIERRA}:c.id==='ev9'?{...CAR_EV9}:c);S.cars=S.cars.map(c=>c.id==='c-sierra'&&!c.tl?{...CAR_SIERRA,nick:c.nick}:c.id==='c-ev9'&&!c.tl?{...CAR_EV9,nick:c.nick}:c);if(!S.trip.dep)S.trip.dep={when:'now',time:'08:00'};if(S.sel==='sierra')S.sel='c-sierra';if(S.sel==='ev9')S.sel='c-ev9';
+S.cars.forEach(c=>{if(c.id==='c-sierra'&&!c.plug){c.plug='CCS';if(c.adapters==null)c.adapters=2}if(c.id==='c-ev9'&&!c.plug){c.plug='NACS';if(c.adapters==null)c.adapters=1}});
+if(S.set&&+S.set.adapter){S.cars.forEach(c=>{if(c.adapters==null){const p=c.plug||'';c.adapters=p==='NACS'?1:p==='CHAdeMO'?0:2}})}if(S.set)delete S.set.adapter;
 S.set={...DEF.set,...S.set};if(!Array.isArray(S.trailers))S.trailers=structuredClone(DEF.trailers);if(S.trip.trailer==null)S.trip.trailer='';if(!S.plan)S.plan='free';
 const save=()=>{try{localStorage.setItem('rangeGarage.v1',JSON.stringify(S))}catch(e){}};
 const plus=()=>S.plan==='plus',AC=()=>plus()?S.cars:S.cars.slice(0,1),AT=()=>plus()?S.trailers:S.trailers.slice(0,1);
@@ -412,7 +414,11 @@ const carPlug=c=>c.plug||guessPlug(c);
 function fitKw(s,fm){const k=s[12];if(!Array.isArray(k))return s[2]||50;let b=0;if(fm&1)b=Math.max(b,k[0]||0);if(fm&2)b=Math.max(b,k[1]||0);if(fm&4)b=Math.max(b,k[2]||0);return b||s[2]||50}
 const kwLine=s=>{const k=s[12];if(!Array.isArray(k))return s[10]?'about '+s[2]+' kW <span class="mut" style="display:inline">(estimate, not listed)</span>':s[2]+' kW';
  const parts=[['CCS',0,1],['NACS',1,2],['CHAdeMO',2,4]].filter(([n,i,b])=>s[5]&b).map(([n,i])=>n+' '+(k[i]?k[i]+' kW':'kW not listed'));return parts.join(' · ')||s[2]+' kW'};
-function fitMask(c){const p=carPlug(c),ad=!!+S.set.adapter;return p==='NACS'?2|(ad?1:0):p==='CHAdeMO'?4:1|(ad?2:0)}
+const PBIT={CCS:1,NACS:2,CHAdeMO:4};
+/* plugs a car can use: its own port plus any adapters it carries (bits 1 CCS, 2 NACS, 4 CHAdeMO) */
+function fitMask(c){return PBIT[carPlug(c)]|((+c.adapters||0)&7)}
+const adNames=c=>plugNames((+c.adapters||0)&~PBIT[carPlug(c)]);
+const plugDesc=c=>carPlug(c)+' port'+(c.plug?'':' (guessed)')+(adNames(c).length?' + '+adNames(c).join(' + ')+' adapter'+(adNames(c).length>1?'s':''):'');
 const cellK=(lon,lat)=>Math.floor(lon*4)+','+Math.floor(lat*4);
 function gridOf(list){const g=new Map();list.forEach((s,i)=>{const k=cellK(s[0],s[1]);let a=g.get(k);if(!a)g.set(k,a=[]);a.push(i)});return g}
 function inView(grid,vx0,vx1,vy0,vy1,fn){const la=y=>(2*Math.atan(Math.exp(y))-Math.PI/2)/R2;const x0=Math.floor(vx0/R2*4),x1=Math.floor(vx1/R2*4),y0=Math.floor(la(vy0)*4),y1=Math.floor(la(vy1)*4);
@@ -442,7 +448,7 @@ function chHTML(j,extra){const s=CH[j],cr=car(),fm=fitMask(cr),fits=!!(s[5]&fm),
   <span>Max power</span><b>${kwLine(s)}</b>
   <span>Fast chargers</span><b>${s[3]||'not listed'}</b>
   <span>Pull-through</span><b>${ptBadge(pt)}</b>${s[6]?`<span>Larger vehicles</span><b>${s[6]===2?'Heavy-duty':'Medium-duty'} vehicles fit</b>`:''}</div>
-  <span class="mut">${fits?'Fits':'Doesn’t fit'} your car’s ${carPlug(cr)} plug${+S.set.adapter?' (with adapter)':''}. Live availability isn’t in this data.</span>${extra||''}`}
+  <span class="mut">${fits?'Fits':'Doesn’t fit'} your car (${esc(plugDesc(cr))}). Live availability isn’t in this data.</span>${extra||''}`}
 let CHX=null,CHY=null;
 function drawCh(vx0,vx1,vy0,vy1,z,dk){if(!CH||z<1400)return;const fm=fitMask(car()),big=z>=3500;let n=0;ctx.textAlign='center';ctx.textBaseline='middle';
  inView(CHG,vx0,vx1,vy0,vy1,j=>{const x=sx(CHX[j]),y=sy(CHY[j]);if(x<-20||x>W+20||y<-20||y>H+20)return;const s=CH[j],fits=s[5]&fm;ctx.globalAlpha=fits?1:.38;
@@ -529,7 +535,7 @@ function plan(cr,ignore,LG){
   const L=LG[i];let D=L.D;if(D==null){missing=true;D=0}
   const s=st[i],last=i===st.length-1,can=!!s.charge&&!ignore,floor=(can?T.low:last?T.buffer:T.reserve)/100;
   const mpm=(L.H&&L.D?L.H/L.D*60:60/T.speed)*(65/T.speed),cands=L.r?legCands(L.r,D,cr):null,opt=optLeg(cr,soc,D,floor,c,B,rs,T.max/100,cands);
-  if(!opt.ok)err=cands?`No public fast charger that fits your ${carPlug(cr)} plug is within reach on leg ${i}${+T.adapter?'':' (if you carry a plug adapter, turn it on in Rules)'}. Add a stop where you can charge.`:'This leg is too long for the battery, even fully charged. Add a stop where you can charge.';
+  if(!opt.ok)err=cands?`No public fast charger that fits your car (${esc(plugDesc(cr))}) is within reach on leg ${i}${adNames(cr).length?'':'. If you carry a plug adapter, add it to the car in Garage'}. Add a stop where you can charge.`:'This leg is too long for the battery, even fully charged. Add a stop where you can charge.';
   let pos=0;
   for(const o of opt.stops){
    const d=o.pos-pos;pos=o.pos;soc-=d*c/B;used+=d*c;drive+=d*mpm;clock+=d*mpm;pts.push([mile+pos,soc]);
@@ -712,6 +718,7 @@ function renderEditors(){
  $('cars').innerHTML=S.cars.map((c,i)=>`<div class="card${lk(i)}"><div class="hd"><span>${lk(i)?'Needs Plus':i===0?'Main car':'Car '+(i+1)}</span>${S.cars.length>1&&(plus()||i>0)?`<button class="x" data-rm="${c.id}" aria-label="Remove car">×</button>`:''}</div>
   <b>${esc(c.name)}</b><span class="mut">${carSpec(c)}</span>
   <label class="f">Charge port<select data-c="${c.id}" data-k="plug">${['CCS','NACS','CHAdeMO'].map(p=>`<option value="${p}" ${p===carPlug(c)?'selected':''}>${p==='NACS'?'NACS (Tesla)':p}${!c.plug&&p===carPlug(c)?' (guessed, please check)':''}</option>`).join('')}</select></label>
+  ${c.dc===false?'':`<div class="f">Adapters you carry<div class="chips2">${['CCS','NACS','CHAdeMO'].filter(p=>p!==carPlug(c)).map(p=>`<button class="pill" data-ad="${c.id}" data-p="${PBIT[p]}" aria-pressed="${!!((+c.adapters||0)&PBIT[p])}">${p==='NACS'?'NACS (Tesla)':p} adapter</button>`).join('')}</div><span class="mut">Fast chargers with these plugs count too.</span></div>`}
   <label class="f">Nickname<select data-c="${c.id}" data-k="nick">${NICK.map(n=>`<option value="${esc(n)}" ${n===(c.nick||'')?'selected':''}>${n?esc(n):'None'}</option>`).join('')}</select></label>
   <button class="btn" data-chg="${c.id}">Change model</button>
   <details><summary>Details and adjust numbers</summary><p class="mut" style="margin:4px 0 8px">${carMore(c)}</p><div class="row"><label class="f">Usable battery<select data-c="${c.id}" data-k="kwh">${opts(rng(30,250,5),c.kwh,x=>x+' kWh')}</select></label><label class="f">Highway efficiency<select data-c="${c.id}" data-k="eff">${opts(rng(1.2,4.6,.1),c.eff,x=>x.toFixed(2).replace(/0$/,'')+' mi/kWh')}</select></label></div>
@@ -726,13 +733,13 @@ function renderEditors(){
  const tms=[];for(let m=0;m<1440;m+=30)tms.push(String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'));
  $('rules').innerHTML=`<label class="f">After an overnight stop, leave at<select id="leave">${tms.map(t=>`<option value="${t}" ${t===S.trip.leave?'selected':''}>${clk(+t.slice(0,2)*60+ +t.slice(3))}</option>`).join('')}</select></label>`+
   sel('speed','Highway pace',[[60,'60 mph'],[65,'65 mph'],[70,'70 mph'],[75,'75 mph']])+sel('weather','Weather',[['mild','Mild'],['hot','Hot, A/C on'],['cold','Cold, about 40°F'],['freezing','Freezing']])+
-  f('reserve','Reach fast chargers with',rng(5,30,5),pf)+f('low','Reach plug-in stops with',rng(0,30,5),pf)+f('buffer','Reach other destinations with',rng(5,50,5),pf)+f('max','Fast-charge up to',rng(50,100,5),pf)+sel('adapter','Plug adapter',[[0,'No, only my plug'],[1,'Yes, I carry one']])+f('charger','Charger power without station data',[50,62.5,100,150,250,350,400,500],x=>x+' kW')+
+  f('reserve','Reach fast chargers with',rng(5,30,5),pf)+f('low','Reach plug-in stops with',rng(0,30,5),pf)+f('buffer','Reach other destinations with',rng(5,50,5),pf)+f('max','Fast-charge up to',rng(50,100,5),pf)+f('charger','Charger power without station data',[50,62.5,100,150,250,350,400,500],x=>x+' kW')+
   f('home','Home electricity, per kWh',rng(.08,.6,.02),money)+f('fast','Fast charging, per kWh',rng(.2,.9,.02),money);
 }
 
 function renderOut(refit){
  const cr=car(),tr=trl();
- $('mycar').innerHTML=`<div class="mc"><div><span class="mut">Your vehicle</span><b>${esc(carLabel(cr))}</b><span class="mut">${carSpec(cr)}${cr.dc===false?'':' · '+carPlug(cr)+' plug'+(cr.plug?'':' (guessed)')}</span></div><button class="btn" id="chgCar">Change</button></div>`+
+ $('mycar').innerHTML=`<div class="mc"><div><span class="mut">Your vehicle</span><b>${esc(carLabel(cr))}</b><span class="mut">${carSpec(cr)}${cr.dc===false?'':' · '+esc(plugDesc(cr))}</span></div><button class="btn" id="chgCar">Change</button></div>`+
   (plus()&&S.cars.length>1?`<div class="chips2">${S.cars.map(c=>`<button class="pill" data-sel="${c.id}" aria-pressed="${c.id===cr.id}">${esc(c.nick||c.name)}</button>`).join('')}</div>`:'')+
   (!plus()&&S.cars.length>1?`<p class="mut" style="margin:6px 0 0">Switching between your ${S.cars.length} cars is part of Plus. <button class="linkb" data-plan="plus">Preview Plus</button></p>`:'');
  $('tow').innerHTML=`<option value="">None</option>`+S.trailers.map(t=>{const on=AT().includes(t);return `<option value="${t.id}" ${on?'':'disabled'} ${on&&t.id===S.trip.trailer?'selected':''}>${esc(trlLabel(t))} (${Number(t.lb).toLocaleString()} lb)${on?'':' · Plus'}</option>`}).join('');
@@ -752,7 +759,7 @@ function renderOut(refit){
   `<div class="mut" style="font-weight:700">${p.now?'If you leave now, '+clk(p.ev[0].clock):'Leaving '+dayLab(p.off)+' at '+clk(p.ev[0].clock)}</div><div class="big num">Arrive ${(p.off+fin.day-1)?dayLab(p.off+fin.day-1)+' ':''}${clk(fin.clock)}</div>
   <div class="sub"><span class="num">${Math.round(p.miles)} mi</span><span class="num">${hm(p.road)} on the road</span><span>${p.nFast} ${cr.dc===false?'charging':'fast'} stop${p.nFast===1?'':'s'}</span><span class="num">$${Math.round(p.cost)}</span><span>arrive ${pc(fin.soc)}</span></div>
   ${tr?`<div class="mut">${tr.type==='camper'?'Carrying':'Towing'} ${esc(trlLabel(tr))}: about ${Math.round((towF()-1)*100)}% more energy per mile</div>`:''}${clrHTML}
-  ${cr.dc===false?'':p.real?`<div class="dnote">Charge stops are real ${esc(carPlug(cr))} stations${+S.set.adapter?' (adapter on)':''}${CHF?' · station data from '+esc(CHF):''}</div>`:`<div class="dnote warn">Charger data isn't loaded: charge stops are estimated spots, not real stations.</div>`}
+  ${cr.dc===false?'':p.real?`<div class="dnote">Charge stops are real stations that fit your ${esc(plugNames(fitMask(cr)).join(' or '))} plugs${CHF?' · station data from '+esc(CHF):''}</div>`:`<div class="dnote warn">Charger data isn't loaded: charge stops are estimated spots, not real stations.</div>`}
   ${p.err?`<div class="warn">${p.err}</div>`:sv>0?`<div class="save">Charging where you stay saves ${sv} fast stop${sv>1?'s':''} and ${hm(sm)}</div>`:sm>2?`<div class="save">Charging where you stay saves ${hm(sm)} of fast charging</div>`:''}`;
  const T=S.set;
  {const st=S.trip.stops,nextOf=k=>p.ev.slice(k+1).find(x=>x.t==='fast'||x.t==='arrive');let html='';
@@ -834,7 +841,7 @@ sug.addEventListener('pointerdown',e=>{const li=e.target.closest('li');if(li){e.
 document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;
  if(t.classList.contains('pl')){const s=S.trip.stops[+t.dataset.i];s.place=t.value;delete s.lon;delete s.lat;showSug(t);return}
  if(t.dataset.i!=null){S.trip.stops[+t.dataset.i][k]=t.value}
- else if(t.dataset.c){const c=S.cars.find(x=>x.id===t.dataset.c);c[k]=k==='nick'||k==='plug'?t.value:(parseFloat(t.value)||c[k]);if(k==='plug')renderEditors()}
+ else if(t.dataset.c){const c=S.cars.find(x=>x.id===t.dataset.c);c[k]=k==='nick'||k==='plug'?t.value:(parseFloat(t.value)||c[k]);if(k==='plug'){c.adapters=(+c.adapters||0)&~PBIT[c.plug];renderEditors()}}
  else if(t.dataset.t){const x=S.trailers.find(q=>q.id===t.dataset.t);if(k==='nick')x.nick=t.value;else if(k==='type'){x.type=t.value;x.name=TTm[t.value][1];x.lb=TTm[t.value][2];x.ft=TTm[t.value][3];x.ht=TTm[t.value][5];renderEditors()}else{x[k]=parseFloat(t.value)||x[k];if(k==='ht'){x.htSet=1;renderEditors()}}}
  else if(t.id==='tow')S.trip.trailer=t.value;
  else if(t.id==='carSel')S.sel=t.value;
@@ -852,6 +859,7 @@ document.addEventListener('focusin',e=>{if(e.target.classList?.contains('pl')&&i
 document.addEventListener('focusout',e=>{if(e.target.classList?.contains('pl'))setTimeout(()=>{if(document.activeElement!==e.target){sug.style.display='none';const s=S.trip.stops[+e.target.dataset.i];if(s&&s.lon==null&&resolve(s)){renderEditors();renderOut(true)}}},150)});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const st=S.trip.stops;let refit=false;
  if(b.dataset.sel){S.sel=b.dataset.sel;renderOut(true);return}
+ if(b.dataset.ad){const c=S.cars.find(x=>x.id===b.dataset.ad);if(c){c.adapters=((+c.adapters||0)^+b.dataset.p)&7}renderEditors();renderOut();return}
  if(b.id==='chgCar'){openCarM('replace');return}
  if(b.dataset.chg){S.sel=b.dataset.chg;openCarM('replace');return}
  if(b.id==='cX'){$('carM').classList.remove('on');return}

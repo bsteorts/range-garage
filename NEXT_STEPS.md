@@ -16,8 +16,8 @@ Done in the app:
 - Charger icons with the fast-charger count, network color, faded when the plug doesn't fit; dots when zoomed out.
 - Tap for network, plug types, max kW (marked "estimate" when the record has none), charger count,
   pull-through icon (yes / no / unknown) and medium/heavy-duty vehicle class.
-- Planner uses only real stations within 1.5 mi of the route that fit the car's port; per-car
-  "Charge port" setting (guessed from make until set); "Plug adapter" rule adds the other plug.
+- Planner uses only real stations within 1.5 mi of the route that fit one of the car's plugs: per-car
+  "Charge port" (guessed from make until set) plus "Adapters you carry" (branch `connector-options`).
 - Charge time uses min(station kW, car's curve); clear warning when a leg has no fitting station.
 
 Still open:
@@ -25,7 +25,9 @@ Still open:
   which NEVI-funded stations must publish, or a commercial API).
 - Pull-through: neither DOE download has a pull-through field, so all stations show "unknown". Needs another
   source (NEVI-funded stations must publish it in their network's API).
-- Tesla Superchargers open to other brands aren't separated from Tesla-only sites in the DOE data.
+- Tesla Superchargers open to other brands aren't separated from Tesla-only sites in the DOE data, so a
+  CCS car with a NACS adapter may be sent to a Supercharger that only serves Teslas. Needs a source that
+  flags non-Tesla access.
 
 ## 2. RV + towing data (needs an Overpass server or download.geofabrik.de)
 overpass-api.de bans shared cloud servers. `overpass.kumi.systems` is allowed but its database was down

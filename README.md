@@ -19,7 +19,7 @@ A map-first EV road-trip planner for households with more than one EV, and for t
 - RV and towing layer (when `app/poi.json` is present): RV dump stations, RV water fill points and diesel stations (truck stops flagged) as icons on the map and listed with their distance next to each stop; low clearances drawn as yellow height signs, red when lower than your trailer
 - Low bridges: with a trailer selected, the router avoids highway stretches with a posted clearance lower than the trailer's height + 6 in, says how many it routed around, and warns (in the trip summary, directions and while driving) about any it can't avoid. Without `poi.json` it says bridge heights aren't checked
 - Real DC fast chargers (when `app/chargers.json` is present): every public DC fast station on the map, with an icon showing its number of fast chargers, colored by network and faded if it doesn't fit your plug. Tap one for its network, plug types (CCS / NACS / CHAdeMO), max kW, number of chargers and a pull-through icon (yes / no / unknown)
-- The trip planner stops only at real stations within 1.5 mi of the route that fit your car's charge port (set per car in Garage; an optional "I carry an adapter" rule adds the other plug). Charge time uses the station's kW, and each stop adds a small detour estimate. Without `chargers.json`, stops are estimated spots and the app says so
+- The trip planner stops only at real stations within 1.5 mi of the route that fit one of the car's plugs: each car in Garage has its charge port (CCS, NACS or CHAdeMO) and the adapters you carry, so a CCS car with a NACS adapter also uses Tesla Superchargers, and a NACS car with a CCS adapter also uses CCS stations. Charge time uses the station's kW, and each stop adds a small detour estimate. Without `chargers.json`, stops are estimated spots and the app says so
 
 ## Run it
 
@@ -65,7 +65,7 @@ Speed limits are typical values: each state's usual interstate limit, capped at 
 
 These are estimates, not official figures, and the app labels them:
 - A station's max kW when the DOE data lists no power (52 of 19,045 stations in the Dec 10, 2026 data): the network's typical figure (250 Tesla, 350 Electrify America, 150 others), shown as "about … (estimate)"
-- A car's charge port when you haven't set it: guessed from the make (Tesla → NACS, Nissan Leaf before 2026 → CHAdeMO, everything else → CCS), shown as "guessed"
+- A car's charge port when you haven't set it (the two sample cars come set: Sierra EV CCS port + NACS adapter, EV9 NACS port + CCS adapter): guessed from the make (Tesla → NACS, Nissan Leaf before 2026 → CHAdeMO, everything else → CCS), shown as "guessed"
 - The detour to a station: 2 × its distance from the highway line at about 40 mph
 - Without `chargers.json`: charge stops are evenly spaced estimated spots, not stations
 - A trailer's height until you set it: a typical figure for its type (for example 11 ft for a travel trailer), labeled "typical for this type, set yours"
