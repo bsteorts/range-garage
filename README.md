@@ -16,6 +16,7 @@ A map-first EV road-trip planner for households with more than one EV, and for t
 - Start trip: follows device GPS where available (simulated drive otherwise) with a guide-sign banner, next-charge prompt, live battery estimate and a typical speed limit sign
 - Waze-style driver reports (traffic, police, crash, construction, stopped vehicle, hazard, road closed), shared between users and shown as alerts ahead while driving
 - Links near each stop for gas, diesel, RV dump stations and fresh water
+- RV stops on the trip: when you pick a camper (travel trailer, fifth wheel, toy hauler, truck camper, pop-up or teardrop), the Trip panel offers "RV dump station" and "Fresh water fill". Turn either on and the itinerary suggests one near the end of each driving day (on the route within 3 mi in the last 90 mi before each overnight stop and the destination, else the nearest within 15 mi of the stop), shows it on the map and in Directions, with "Add as a stop". Needs `app/poi.json`
 - RV and towing layer (when `app/poi.json` is present): RV dump stations, RV water fill points and diesel stations (truck stops flagged) as icons on the map and listed with their distance next to each stop; low clearances drawn as yellow height signs, red when lower than your trailer
 - Low bridges (National Bridge Inventory, plus OpenStreetMap when `poi.json` is present): with a trailer selected, the router avoids highway stretches with a posted clearance lower than the trailer's height + 6 in, says how many it routed around, and warns (in the trip summary, directions and while driving) about any it can't avoid. Without `poi.json` it says bridge heights aren't checked
 - Real DC fast chargers (when `app/chargers.json` is present): every public DC fast station on the map, with an icon showing its number of fast chargers, colored by network and faded if it doesn't fit your plug. Tap one for its network, plug types (CCS / NACS / CHAdeMO), max kW, number of chargers and a pull-through icon (yes / no / unknown)
@@ -97,6 +98,8 @@ python3 data-tools/build_bridges.py NTAD_National_Bridge_Inventory.csv
 # RV dump, water, diesel, low clearances (OpenStreetMap)
 OVERPASS_URL=https://overpass.kumi.systems/api/interpreter python3 data-tools/fetch_osm.py
 # or, if no Overpass server works: pip install osmium && python3 data-tools/fetch_osm_geofabrik.py
+# or from an export saved at overpass-turbo.eu in a browser (see NEXT_STEPS.md for the query)
+python3 data-tools/fetch_osm.py --file export.geojson
 
 # EV catalog (EPA fueleconomy.gov)
 curl -LO https://www.fueleconomy.gov/feg/epadata/vehicles.csv.zip && unzip vehicles.csv.zip

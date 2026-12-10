@@ -9,6 +9,8 @@ Output: {"dump":[[lon,lat,name]], "water":[[lon,lat,name]], "diesel":[[lon,lat,n
         posted maxheight, or maxheight:physical when only that is tagged. ref is the road's route
         numbers (e.g. "I 5;US 101") so the app can tell a clearance ON the route from a road passing under it.
 Fallback: data-tools/fetch_osm_geofabrik.py (Geofabrik extracts) writes the same file.
+Or:     python3 data-tools/fetch_osm.py --file export.geojson [more files...]
+        converts an export saved from overpass-turbo.eu in a browser (GeoJSON or raw Overpass JSON).
 Note:   OpenStreetMap is incomplete. A bridge with no recorded height is NOT known to be safe.
 """
 import datetime, json, os, re, sys, time, urllib.parse, urllib.request
@@ -67,7 +69,34 @@ def run(q):
             print('  retry', attempt + 1, e, file=sys.stderr); time.sleep(30)
     return {'remark': 'failed after 3 tries'}
 
+def centre(g):
+    """A representative lon/lat for a GeoJSON geometry (point, or the mean of its first ring/line)."""
+    t, c = g.get('type'), g.get('coordinates')
+    if t == 'Point': return c[0], c[1]
+    while c and isinstance(c[0][0], list): c = c[0]
+    if not c: return None
+    return sum(p[0] for p in c) / len(c), sum(p[1] for p in c) / len(c)
+
+def from_files(paths):
+    out = empty(); seen = set()
+    for path in paths:
+        d = json.load(open(path, encoding='utf-8'))
+        if 'elements' in d:
+            items = [(e.get('tags', {}), e.get('lon') or e.get('center', {}).get('lon'), e.get('lat') or e.get('center', {}).get('lat'),
+                      '%s/%s' % (e.get('type'), e.get('id'))) for e in d['elements']]
+        else:
+            items = []
+            for f in d.get('features', []):
+                pr = f.get('properties') or {}; tags = pr.get('tags') or {k: v for k, v in pr.items() if not k.startswith('@') and k not in ('id', 'type', 'meta', 'relations')}
+                c = centre(f.get('geometry') or {})
+                if c: items.append((tags, c[0], c[1], str(pr.get('@id') or f.get('id') or '')))
+        for tags, lon, lat, eid in items:
+            if lon is None or lat is None or eid in seen: continue
+            seen.add(eid); classify(tags, lon, lat, out, eid)
+    save(out, 'OpenStreetMap export (' + ', '.join(os.path.basename(p) for p in paths) + ')')
+
 def main():
+    if sys.argv[1:2] == ['--file']: return from_files(sys.argv[2:])
     out = empty(); seen = set(); failed = 0
     for i, (s, w, n, e) in enumerate(TILES):
         print('tile', i + 1, '/', len(TILES), file=sys.stderr)

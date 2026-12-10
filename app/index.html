@@ -202,6 +202,8 @@ input,select{background:var(--bg);border:1px solid var(--line);border-radius:10p
 .plug{display:inline-block;font-size:12px;font-weight:800;border:1.5px solid currentColor;border-radius:5px;padding:0 5px;margin-right:4px}.plug.fit{color:var(--green)}
 .ptb{display:inline-flex;align-items:center;gap:6px}.ptb i{font-style:normal;font-weight:800;border-radius:999px;padding:0 7px;color:#fff;font-size:12px}
 .dnote{font-size:13px;color:var(--mut);margin-top:4px}
+.rvc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:4px 0 8px}.rvc b{font-size:15px}.rvc .chips2{margin:6px 0}
+.rvs{display:flex;gap:8px;align-items:flex-start}.rvs img{width:26px;height:26px;flex:none;margin-top:2px}.rvs .pill{margin-top:6px}
 #sugg li.mbx .src{font-size:11px;font-weight:800;color:var(--mut);margin-left:6px}#sugg li.note{font-size:13px;color:var(--mut);cursor:default;white-space:normal}
 .clrw{margin-top:6px;padding:8px 10px;border-radius:10px;background:#fef3c7;color:#78350f;font-size:14px;font-weight:600}.clrw.bad{background:#fee2e2;color:#7f1d1d}.clrw.ok{background:#dcfce7;color:#14532d}
 .pch{display:inline-flex;align-items:center;gap:4px;font-size:13px;margin:4px 8px 0 0;color:var(--mut)}.pch img{width:18px;height:18px}
@@ -216,6 +218,7 @@ td.n,th.n{text-align:right}tr.best td:first-child{font-weight:800;color:var(--bl
 <section class="pane on" id="p-trip">
   <div id="mycar"></div>
   <label class="f" style="margin:10px 0 6px">Trailer or camper<select id="tow"></select></label>
+  <div id="rvopt"></div>
   <div class="dep" id="dep"></div>
   <div class="stops" id="trip"></div>
   <ul id="sugg" role="listbox"></ul>
@@ -350,7 +353,7 @@ const CAR_EV9={plug:'NACS',adapters:1,id:'c-ev9',name:'2026 Kia EV9 Light Long R
 const DEF={plan:'free',cars:[CAR_SIERRA,CAR_EV9],sel:'c-sierra',
  trailers:[{id:'tt1',name:'Our travel trailer',type:'travel',lb:6500,ft:26}],
  trip:{leave:'08:00',trailer:'',stops:[{place:'Los Angeles, CA',soc:100},{place:'Monterey, CA',charge:true,night:true,soc:90},{place:'Los Angeles, CA',charge:true}]},
- set:{reserve:10,low:5,buffer:20,max:80,charger:350,speed:65,weather:'mild',home:0.30,fast:0.52,chOn:1,chFit:0,chMin:0}};
+ set:{reserve:10,low:5,buffer:20,max:80,charger:350,speed:65,weather:'mild',home:0.30,fast:0.52,chOn:1,chFit:0,chMin:0,brOn:1,rvOn:1}};
 let S;try{S=JSON.parse(localStorage.getItem('rangeGarage.v1'))}catch(e){}
 if(!S||!S.cars||!S.trip)S=structuredClone(DEF);
 S.cars=S.cars.map(c=>c.id==='sierra'?{...CAR_SIERRA}:c.id==='ev9'?{...CAR_EV9}:c);S.cars=S.cars.map(c=>c.id==='c-sierra'&&!c.tl?{...CAR_SIERRA,nick:c.nick}:c.id==='c-ev9'&&!c.tl?{...CAR_EV9,nick:c.nick}:c);if(!S.trip.dep)S.trip.dep={when:'now',time:'08:00'};if(S.sel==='sierra')S.sel='c-sierra';if(S.sel==='ev9')S.sel='c-ev9';
@@ -522,9 +525,28 @@ function poiHTML(k,q){if(k==='clear'){const lim=lowLim(),bad=lim&&q[2]<lim;retur
   <span class="mut" style="margin-top:6px">${lim?(bad?`<span class="warn">Too low for your trailer</span> (${trlH()} ft + 6 in margin).`:`Clears your trailer (${trlH()} ft + 6 in margin).`):'Pick a trailer to check it.'} ${q[6]==='NBI'?'Measured minimum clearance from the National Bridge Inventory (FHWA); the posted sign may read a few inches lower':'Posted height from OpenStreetMap'}; signs on site win.</span>`}
  return `<div style="display:flex;gap:10px;align-items:center">${poiSVG(k,36)}<div><b>${esc(q[2]||PK[k][0])}</b><span class="mut">${PK[k][0]}${k==='diesel'&&q[3]?' · truck stop (large vehicles)':''}</span></div></div>${nearby(nearestPlace(q[0],q[1]))}`}
 function drawPOI(vx0,vx1,vy0,vy1,z){if(!POI)return;const lim=lowLim();
- if(z>=2600){const s2=z>6000?30:24;for(const k of ['dump','water','diesel']){const im=POIIMG[k];if(!im.complete)continue;let n=0;inView(POIG[k],vx0,vx1,vy0,vy1,j=>{const q=POI[k][j],x=sx(q[0]*R2),y=sy(mY(q[1]));if(x<-20||x>W+20||y<-20||y>H+20)return;ctx.drawImage(im,x-s2/2,y-s2/2,s2,s2);PINS.push({x,y,p:{k:'poi',t:k,q}});if(++n>1500)return false})}}
- if(z>=1800){ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 11px Overpass,system-ui';let n=0;inView(POIG.clear,vx0,vx1,vy0,vy1,j=>{const q=POI.clear[j],bad=lim&&q[2]<lim;if(z<4500&&!bad)return;const x=sx(q[0]*R2),y=sy(mY(q[1]));if(x<-30||x>W+30||y<-20||y>H+20)return;
+ if(z>=2600&&+S.set.rvOn){const s2=z>6000?30:24;for(const k of ['dump','water','diesel']){const im=POIIMG[k];if(!im.complete)continue;let n=0;inView(POIG[k],vx0,vx1,vy0,vy1,j=>{const q=POI[k][j],x=sx(q[0]*R2),y=sy(mY(q[1]));if(x<-20||x>W+20||y<-20||y>H+20)return;ctx.drawImage(im,x-s2/2,y-s2/2,s2,s2);PINS.push({x,y,p:{k:'poi',t:k,q}});if(++n>1500)return false})}}
+ if(z>=1800&&+S.set.brOn){ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 11px Overpass,system-ui';let n=0;inView(POIG.clear,vx0,vx1,vy0,vy1,j=>{const q=POI.clear[j],bad=lim&&q[2]<lim;if(!bad&&z<60000)return;/* only bridges too low for the trailer, unless zoomed to street level */const x=sx(q[0]*R2),y=sy(mY(q[1]));if(x<-30||x>W+30||y<-20||y>H+20)return;
   const t=ftin(q[2]),w=ctx.measureText(t).width+10;ctx.save();ctx.translate(x,y);ctx.fillStyle=bad?'#dc2626':'#111';rr(-w/2-2,-11,w+4,22,4);ctx.fill();ctx.fillStyle=bad?'#fee2e2':'#facc15';rr(-w/2,-9,w,18,3);ctx.fill();ctx.fillStyle='#111';ctx.fillText(t,0,1);ctx.restore();PINS.push({x,y,p:{k:'poi',t:'clear',q}});if(++n>2000)return false})}}
+
+/* ---------- RV dump / water suggestions (when a camper is selected and the trip asks for them) ---------- */
+const TANKS=new Set(['fifth','travel','camper','toy','popup','teardrop']);
+const hasTanks=t=>!!t&&TANKS.has(t.type);
+/* one suggestion per kind before each overnight stop and the destination: on the route (within 3 mi) in the last ~90 mi of that leg, else the nearest within 15 mi of the stop */
+function rvSugs(p){const out=[];const t=trl(),want=S.trip.rv||{};if(!POI||!HASRV||!hasTanks(t)||p.missing)return out;let off=0;
+ p.legs.forEach((L,i)=>{if(!L)return;const e=p.ev.find(x=>x.t==='arrive'&&x.li===i);
+  if(L.r&&e&&(e.night||e.last)){const sc=L.D/L.r.miles;
+   for(const k of ['dump','water']){if(!want[k]||!POI[k].length)continue;const ck='_rv'+k;if(L.r[ck+'v']!==POIV){L.r[ck]=nearRoute(L.r,POI[k],POIG[k],3);L.r[ck+'v']=POIV}
+    let best=null,bs=1e9;for(const [j,o] of L.r[ck]){const left=L.r.miles-o.m;if(left>90)continue;const sc2=left*.25+o.off*3;if(sc2<bs){bs=sc2;best={j,off:o.off,m:o.m}}}
+    if(!best&&e.lon!=null){let bd=15;const cx=Math.floor(e.lon*4),cy=Math.floor(e.lat*4);for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++){const a=POIG[k].get(x+','+y);if(a)for(const j of a){const q=POI[k][j],d=hav(e.lat,e.lon,q[1],q[0]);if(d<bd){bd=d;best={j,off:d,m:L.r.miles,near:true}}}}}
+    if(best)out.push({k,li:i,j:best.j,q:POI[k][best.j],off:best.off,left:Math.max(0,(L.r.miles-best.m)*sc),mile:off+best.m*sc,near:!!best.near,place:e.place});
+    else out.push({k,li:i,none:true,place:e.place})}}
+  off+=L.D||0});return out}
+function rvCard(){const t=trl(),el=$('rvopt');if(!el)return;if(!hasTanks(t)){el.innerHTML='';return}const want=S.trip.rv||{},ok=!!(POI&&HASRV);
+ el.innerHTML=`<div class="rvc"><b>RV stops on this trip</b><div class="chips2">${[['dump','RV dump station'],['water','Fresh water fill']].map(([k,l])=>`<button class="pill" data-rv="${k}" aria-pressed="${!!want[k]}" ${ok?'':'disabled'}><img src="${POIIMG[k].src}" alt="" style="width:18px;height:18px;vertical-align:-4px;margin-right:4px">${l}</button>`).join('')}</div>
+  <span class="mut">${ok?'Pick what you need. Range Garage suggests one near the end of each driving day, before overnight stops and your destination, and you can add it as a stop.':'Dump station and water fill locations aren’t loaded yet, so these can’t be suggested.'}</span></div>`}
+function rvLi(x){if(x.none)return `<li><time></time><div class="rvs"><img src="${POIIMG[x.k].src}" alt=""><div><b>No ${x.k==='dump'?'RV dump station':'water fill'} found near this leg</b><span class="mut">Nothing in the data within 3 mi of the route or 15 mi of ${esc(x.place)}. Campgrounds and truck stops often have one.</span></div></div></li>`;
+ return `<li><time></time><div class="rvs"><img src="${POIIMG[x.k].src}" alt=""><div><b>${x.k==='dump'?'RV dump':'Water fill'}: ${esc(x.q[2]||(x.k==='dump'?'dump station':'water point'))}</b><span class="mut">${x.near?`${x.off<1?'under 1':Math.round(x.off)} mi from ${esc(x.place)}`:`${x.off<.3?'on the route':'about '+x.off.toFixed(1)+' mi off the route'} · ${x.left<1?'just before':Math.round(x.left)+' mi before'} ${esc(x.place)}`}</span><button class="pill" data-rvadd="${x.k}|${x.j}|${x.li}">Add as a stop</button></div></div></li>`}
 
 /* fastest charging: dynamic program over candidate stops every ~12 mi and battery level in 0.5% steps,
    minimizing charge time + 5 min per stop, never arriving anywhere below the reserve */
@@ -667,6 +689,7 @@ function draw(){
   else{ctx.fillStyle=dk?'#2b3440':'#fff';ctx.strokeStyle=dk?'#8a96a6':'#5b6675';ctx.lineWidth=1.2;rr(x-w/2,y-9,w,18,9);ctx.fill();ctx.stroke();ctx.fillStyle=dk?'#e9eef4':'#111'}
   ctx.fillText(num,x,y+1)}
  drawPOI(vx0,vx1,vy0,vy1,z);drawCh(vx0,vx1,vy0,vy1,z,dk);
+ if(PLAN&&PLAN.rv)for(const x of PLAN.rv){if(x.none)continue;const im=POIIMG[x.k];if(!im.complete)continue;const px=sx(x.q[0]*R2),py=sy(mY(x.q[1]));ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(px,py,19,0,7);ctx.fill();ctx.drawImage(im,px-17,py-17,34,34);PINS.push({x:px,y:py,p:{k:'poi',t:x.k,q:x.q}})}
  // pins
  for(const p of pins){const x=sx(p.X),y=sy(p.Y);
   const ox=x+(p.off||0);
@@ -731,6 +754,9 @@ function laySet(){const R=S.set,on=!!+R.chOn;$('lay').innerHTML=`<h4>Chargers on
  <label class="tg"><span>Show chargers</span><input type="checkbox" data-ly="chOn" ${on?'checked':''}></label>
  <label class="tg"><span>Only ones that fit ${esc(car().nick||'my car')}<span class="mut" style="display:block">${esc(plugNames(fitMask(car())).join(' + '))}</span></span><input type="checkbox" data-ly="chFit" ${+R.chFit?'checked':''}></label>
  <div class="tg" style="display:block"><span>Minimum power</span><div class="kws">${[[0,'Any'],[50,'50+ kW'],[150,'150+ kW'],[250,'250+ kW']].map(([v,l])=>`<button class="pill" data-lyk="${v}" aria-pressed="${(+R.chMin||0)===v}">${l}</button>`).join('')}</div></div>
+ <h4 style="margin-top:10px">Towing</h4>
+ <label class="tg"><span>Low bridges<span class="mut" style="display:block">${trl()?'Shows the ones lower than your trailer + 6 in; all of them when zoomed in close':'Pick a trailer to see the ones that matter'}</span></span><input type="checkbox" data-ly="brOn" ${+R.brOn?'checked':''}></label>
+ <label class="tg"><span>RV dump stations and water fills<span class="mut" style="display:block">${POI&&HASRV?'When zoomed in':'Not loaded yet'}</span></span><input type="checkbox" data-ly="rvOn" ${+R.rvOn?'checked':''}></label>
  <p class="leg">Number on a charger: fast chargers at the site. Faded: doesn’t fit your car. Dark circle: several sites (green ring: how many fit); tap it to zoom in or list them. These filters change the map only.</p>`}
 $('layBtn').onclick=()=>{const l=$('lay'),on=!l.classList.contains('on');if(on){laySet();const t=parseFloat(getComputedStyle(l).top)||14;l.style.maxHeight=Math.max(160,innerHeight-insets().b-t-12)+'px'}l.classList.toggle('on',on);$('layBtn').setAttribute('aria-expanded',on)};
 $('lay').addEventListener('change',e=>{const k=e.target.dataset.ly;if(!k)return;S.set[k]=e.target.checked?1:0;save();req()});
@@ -826,6 +852,7 @@ function renderOut(refit){
   ${cr.dc===false?'':p.real?`<div class="dnote">Charge stops are real stations that fit your ${esc(plugNames(fitMask(cr)).join(' or '))} plugs${CHF?' · station data from '+esc(CHF):''}</div>`:`<div class="dnote warn">Charger data isn't loaded: charge stops are estimated spots, not real stations.</div>`}
   ${p.err?`<div class="warn">${p.err}</div>`:sv>0?`<div class="save">Charging where you stay saves ${sv} fast stop${sv>1?'s':''} and ${hm(sm)}</div>`:sm>2?`<div class="save">Charging where you stay saves ${hm(sm)} of fast charging</div>`:''}`;
  const T=S.set;
+ const rvS=rvSugs(p);p.rv=rvS;rvCard();
  {const st=S.trip.stops,nextOf=k=>p.ev.slice(k+1).find(x=>x.t==='fast'||x.t==='arrive');let html='';
  p.ev.forEach((e,k)=>{const dy=(p.days>1||p.off)&&e.day?`<span class="mut">${dayLab(p.off+e.day-1)}</span>`:'';
   const num=(c,n)=>`<span class="num-b" style="background:${c}">${n}</span>`;
@@ -836,6 +863,7 @@ function renderOut(refit){
    <span class="chg"><span>Arrive with <b>${pc(e.from)}</b></span><span>Charge to <b>${pc(e.to)}</b></span><span><b>${hm(e.min)}</b></span></span>
    <span class="mut">${nx?`Enough for the next ${Math.round(nx.mile-e.mile)} mi to stop ${nx.n}${nx.t==='arrive'?' ('+esc(nx.place)+')':''}, arriving with ${pc(nx.t==='fast'?nx.from:nx.soc)}`:''}${trl()&&trl().type!=='camper'&&(!sn||sn[11]!==1)?' · towing: pull-through '+(sn&&sn[11]===0?'not available, unhitch or use an end stall':'unconfirmed'):''}</span>${e.pt?nearPOI(e.pt.lon,e.pt.lat):''}${nearby(e.near)}</div></li>`;return}
   if(e.t==='plug'){html+=`<li><time></time><div><b><span class="tag o">Plug in</span>${esc(e.place)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} while you're there</span></div></li>`;return}
+  for(const x of rvS.filter(x=>x.li===e.li))html+=rvLi(x);
   const ok=e.soc>=e.floor-.005;
   html+=`<li><time>${clk(e.clock)}${dy}</time><div><b>${num(e.last?'#c8102e':'#374151',e.n)}Arrive ${esc(e.place)}</b><span class="mut">battery <span class="${ok?'':'warn'}">${pc(e.soc)}</span>${e.can?' · you can charge here':''}${e.night&&!e.last?' · overnight':''}</span>${nearPOI(e.lon,e.lat)}${nearby(e.place)}</div></li>`;
   if(!e.last&&st[e.li+1]){const L=p.legs[e.li+1];html+=`<li class="legh" style="--lc:${legCol(e.li+1)}">Leg ${e.li+1} · ${esc(e.place)} → ${esc(st[e.li+1].place||'')}${L&&L.D?` · ${L.D} mi`:''}</li>`}});
@@ -845,6 +873,7 @@ function renderOut(refit){
  SS.forEach(s=>items.push({m:s.start,h:`<li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M6 11l6-6 6 6"/></svg></span><div>${roadTag(s.name)} ${s.dir}</div><span class="num mut">${Math.round(s.mi)} mi</span></li>`}));
  p.ev.forEach(e=>{if(e.t==='fast')items.push({m:e.mile+.01,h:`<li><span class="ic c">${BOLT}</span><div><b>${e.stn!=null?'Charge at '+esc(CH[e.stn][7]):(car().dc===false?'Level 2 charge':'Charge')+' '+(e.near?'near '+esc(e.near):'')}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · ${hm(e.min)}</span></div><span class="num mut">${clk(e.clock)}</span></li>`});
   if(e.t==='arrive')items.push({m:e.mile-1e-4,h:`<li><span class="ic a"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></span><div><b>Arrive ${esc(e.place)}</b><span class="mut">battery ${pc(e.soc)}</span></div><span class="num mut">${clk(e.clock)}</span></li>`})});
+ (p.rv||[]).filter(x=>!x.none&&!x.near).forEach(x=>items.push({m:x.mile,h:`<li><span class="ic"><img src="${POIIMG[x.k].src}" alt="" style="width:22px;height:22px"></span><div><b>${x.k==='dump'?'RV dump':'Water fill'}${x.q[2]?': '+esc(x.q[2]):''}</b><span class="mut">${x.off<.3?'on the route':'about '+x.off.toFixed(1)+' mi off the route'}</span></div><span class="num mut">mile ${Math.round(x.mile)}</span></li>`}));
  (p.clr||[]).forEach(x=>items.push({m:x.mile,h:`<li><span class="ic" style="background:#fee2e2;color:#7f1d1d">⚠</span><div><b>Low clearance <span class="clrs">${ftin(x.c[2])}</span></b><span class="mut">${x.sure?'On '+esc(x.road):x.adv?'Doubtful figure on '+esc(x.road||'a bridge')+', watch for signs':'Possibly on this route'} · your trailer is ${trlH()} ft</span></div><span class="num mut">mile ${Math.round(x.mile)}</span></li>`}));
  items.sort((a,b)=>a.m-b.m);$('steps').innerHTML=items.map(i=>i.h).join('')||'<li class="mut">Add stops to see directions.</li>';
  PLAN.steps=SS;buildTrack();computeAhead();
@@ -923,6 +952,8 @@ document.addEventListener('focusin',e=>{if(e.target.classList?.contains('pl')&&i
 document.addEventListener('focusout',e=>{if(e.target.classList?.contains('pl'))setTimeout(()=>{if(document.activeElement!==e.target){sug.style.display='none';const s=S.trip.stops[+e.target.dataset.i];if(s&&s.lon==null&&resolve(s)){renderEditors();renderOut(true)}}},150)});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const st=S.trip.stops;let refit=false;
  if(b.dataset.sel){S.sel=b.dataset.sel;renderOut(true);return}
+ if(b.dataset.rv){S.trip.rv={...(S.trip.rv||{}),[b.dataset.rv]:!(S.trip.rv||{})[b.dataset.rv]};renderOut();return}
+ if(b.dataset.rvadd){const [k,j,li]=b.dataset.rvadd.split('|'),q=POI[k][+j];if(q){const lab=(q[2]||(k==='dump'?'RV dump station':'Water fill'))+(q[2]?'':' near '+(nearestPlace(q[0],q[1])||''));S.trip.stops.splice(+li,0,{place:lab.trim(),lon:q[0],lat:q[1]});renderEditors();renderOut(true);toast((k==='dump'?'RV dump':'Water fill')+' added as a stop')}return}
  if(b.dataset.ad){const c=S.cars.find(x=>x.id===b.dataset.ad);if(c){c.adapters=((+c.adapters||0)^+b.dataset.p)&7}renderEditors();renderOut();return}
  if(b.id==='chgCar'){openCarM('replace');return}
  if(b.dataset.chg){S.sel=b.dataset.chg;openCarM('replace');return}

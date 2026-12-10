@@ -39,6 +39,24 @@ Known limits: the road under a bridge comes from free text; concurrent routes (U
 "check signs" note because the highway map names one route per road; NBI figures have errors (marked doubtful
 where obvious). RV dump, water fill and diesel still need OpenStreetMap:
 
+### RV dump stations and water fills
+**App side done (branch `rv-stops`):** the Trip panel offers "RV dump station" / "Fresh water fill" when a camper is
+selected and suggests one before each overnight stop and the destination. **Data still needed:** both OSM sources
+were unreachable from the build session, and Mapbox search has too few (1 dump station, 0 water fills in a 60 × 50 mi
+test area on US-101). Easiest: run this at overpass-turbo.eu in a browser, Export → raw OSM data (or GeoJSON), then
+`python3 data-tools/fetch_osm.py --file export.json`:
+
+```
+[out:json][timeout:300];
+area["ISO3166-1"="US"][admin_level=2]->.us;
+(
+  nwr["amenity"="sanitary_dump_station"](area.us);
+  nwr["amenity"="water_point"](area.us);
+  nwr["amenity"="fuel"]["fuel:diesel"="yes"]["hgv"~"yes|designated"](area.us);
+);
+out center tags;
+```
+
 ### OpenStreetMap part (needs an Overpass server or download.geofabrik.de)
 overpass-api.de bans shared cloud servers. `overpass.kumi.systems` is allowed but its database was down
 on Dec 9, 2026. Run `python3 data-tools/fetch_osm.py` when it is up to write `app/poi.json`:
