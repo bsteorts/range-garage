@@ -1,0 +1,10 @@
+Copyright (c) 2026 Range Garage. All rights reserved.
+
+This source code is proprietary and confidential. No part of it may be copied,
+modified, distributed or used without written permission from the owner.
+
+Third-party data included in app/ keeps its own terms:
+- Natural Earth roads: public domain
+- GeoNames places (via all-the-cities): CC BY 4.0, attribution required
+- us-atlas / world-atlas outlines: ISC license, from US Census Bureau and Natural Earth data
+- US EPA / DOE fueleconomy.gov vehicle data: US government work, public domain
