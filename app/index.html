@@ -965,22 +965,38 @@ let MB=null,MBerr='',mbSeq=0,mbT=0,mbRes={q:'',list:[]};
 const MBMSG={server_not_connected:'Connect Mapbox in claude.ai (Settings → Connectors) to search any US street address.',needs_reauth:'Reconnect Mapbox in claude.ai (Settings → Connectors) to search addresses.',
  not_in_manifest:'Address search is turned off for this page. Allow Mapbox to search any address.',approval_required:'Address search needs your OK to use Mapbox.',blocked_by_policy:'Address search isn’t available for your account.',
  selection_required:'Choose which Mapbox connector to use in claude.ai to search addresses.',held_export:'Address search isn’t available in this view.'};
-(async()=>{try{if(window.claude&&typeof window.claude.use==='function')MB=await window.claude.use('mcp')}catch(e){}if(!MB)MBerr='none'})();
+let MBstate='pending',mbPick=null;/* pending → ready | none; the page may be typed into before the connector link is up (slow on phones) */
+(async()=>{try{if(window.claude&&typeof window.claude.use==='function')MB=await window.claude.use('mcp')}catch(e){}MBstate=MB?'ready':'none';if(!MB)MBerr='none';
+ if(sFor&&document.activeElement===sFor&&sFor.value.trim().length>=3){mbSearch(sFor,sFor.value.trim());showSug(sFor,true)}})();
+setTimeout(()=>{if(MBstate==='pending'){MBstate='none';MBerr='none'}},20000);
 function parseMB(pl){const out=[];
- if(pl&&typeof pl==='object'){const fs=pl.features||pl.results||(Array.isArray(pl)?pl:[]);for(const f of fs){const pr=f.properties||f,co=f.geometry&&f.geometry.coordinates||(pr.coordinates&&pr.coordinates.longitude!=null?[pr.coordinates.longitude,pr.coordinates.latitude]:null);if(co)out.push({name:String(pr.name||''),addr:String(pr.full_address||pr.place_formatted||''),lon:+co[0],lat:+co[1]})}}
- else for(const blk of String(pl||'').split(/\n(?=\s*\d+\.\s)/)){const m=blk.match(/^\s*\d+\.\s*(.+)/),c=blk.match(/Coordinates:\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)/);if(!m||!c)continue;const a=blk.match(/Address:\s*(.+)/);out.push({name:m[1].trim(),addr:a?a[1].trim():'',lat:+c[1],lon:+c[2]})}
- return out.filter(r=>isFinite(r.lat)&&isFinite(r.lon)&&Math.abs(r.lat)<=90&&Math.abs(r.lon)<=180).map(r=>{const ad=r.addr.replace(/,\s*United States$/,'');const label=!ad?r.name:ad.toLowerCase().startsWith(r.name.toLowerCase())?ad:r.name+', '+ad;return{label,name:r.name||label,st:ad&&ad!==label?ad:'',lon:r.lon,lat:r.lat,mb:true}})}
-function mbSearch(inp,q){clearTimeout(mbT);if(!MB||q.length<3||/^\s*-?\d+(\.\d+)?\s*,/.test(q))return;const seq=++mbSeq;
+ const fromObj=o=>{const seen=new Set();const walk=(x,d)=>{if(!x||typeof x!=='object'||d>7||seen.has(x))return;seen.add(x);if(Array.isArray(x)){x.forEach(y=>walk(y,d+1));return}
+   const pr=x.properties&&typeof x.properties==='object'?x.properties:x;let lon=null,lat=null;
+   if(x.geometry&&Array.isArray(x.geometry.coordinates)&&typeof x.geometry.coordinates[0]==='number'){lon=x.geometry.coordinates[0];lat=x.geometry.coordinates[1]}
+   else{const c=pr.coordinates||pr.center||pr.location||pr;if(c&&typeof c==='object'){if(c.longitude!=null&&c.latitude!=null){lon=+c.longitude;lat=+c.latitude}else if(c.lon!=null&&c.lat!=null){lon=+c.lon;lat=+c.lat}else if(c.lng!=null&&c.lat!=null){lon=+c.lng;lat=+c.lat}else if(Array.isArray(c)&&typeof c[0]==='number'&&c.length===2){lon=c[0];lat=c[1]}}}
+   const name=pr.name||pr.name_preferred||pr.place_name||pr.text||pr.title||'';
+   if(lon!=null&&lat!=null&&(name||pr.full_address)){out.push({name:String(name||pr.full_address),addr:String(pr.full_address||pr.place_formatted||pr.address||pr.place_name||''),lon:+lon,lat:+lat});return}
+   for(const v of Object.values(x))walk(v,d+1)};walk(o,0)};
+ const fromText=t=>{for(const blk of String(t||'').split(/\n(?=\s*\d+\.\s)/)){const m=blk.match(/^\s*\d+\.\s*(.+)/),c=blk.match(/Coordinates:\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)/);if(!m||!c)continue;const a=blk.match(/Address:\s*(.+)/);out.push({name:m[1].trim(),addr:a?a[1].trim():'',lat:+c[1],lon:+c[2]})}};
+ if(pl&&typeof pl==='object')fromObj(pl);else if(typeof pl==='string'){try{fromObj(JSON.parse(pl))}catch(e){}if(!out.length)fromText(pl)}
+ const seen=new Set();
+ return out.filter(r=>isFinite(r.lat)&&isFinite(r.lon)&&Math.abs(r.lat)<=90&&Math.abs(r.lon)<=180&&r.lat>17&&r.lat<72&&r.lon<-60).filter(r=>{const k=r.lat.toFixed(4)+r.lon.toFixed(4)+r.name;if(seen.has(k))return false;seen.add(k);return true})
+  .map(r=>{const ad=r.addr.replace(/,\s*United States( of America)?$/,'');const label=!ad?r.name:ad.toLowerCase().startsWith(r.name.toLowerCase())?ad:r.name+', '+ad;return{label,name:r.name||label,st:ad&&ad!==label?ad:'',lon:r.lon,lat:r.lat,mb:true}})}
+function mbResults(r){if(!r)return[];let L=parseMB(r.payload!==undefined?r.payload:r);if(!L.length&&Array.isArray(r.content))for(const b of r.content){if(b&&b.type==='text'){L=parseMB(b.text);if(L.length)break}}if(!L.length&&r.structuredContent)L=parseMB(r.structuredContent);return L}
+function mbSearch(inp,q){clearTimeout(mbT);if(!MB||q.length<3||coordHit(q))return;const seq=++mbSeq;
  mbT=setTimeout(async()=>{const lat=(2*Math.atan(Math.exp(V.y))-Math.PI/2)/R2,lon=Math.max(-180,Math.min(180,V.x/R2));
-  try{const r=await MB.callTool('Mapbox','search_and_geocode_tool',{q:q.slice(0,200),auto_complete:true,limit:6,country:['US'],proximity:{longitude:+lon.toFixed(4),latitude:+Math.max(-85,Math.min(85,lat)).toFixed(4)}},{cache:{staleTime:600000,gcTime:600000}});
-   if(seq!==mbSeq)return;MBerr='';mbRes={q,list:parseMB(r&&r.payload!==undefined?r.payload:r)}}
-  catch(e){if(seq!==mbSeq)return;MBerr=(e&&e.code)||'upstream_error';mbRes={q,list:[]}}
-  if(sFor===inp&&inp.value===q)showSug(inp,true)},350)}
+  try{const r=await MB.callTool('Mapbox','search_and_geocode_tool',{q:q.slice(0,200),auto_complete:true,limit:8,country:['US'],proximity:{longitude:+lon.toFixed(4),latitude:+Math.max(-85,Math.min(85,lat)).toFixed(4)}},{cache:{staleTime:600000,gcTime:600000}});
+   if(seq!==mbSeq)return;MBerr='';mbRes={q,list:mbResults(r)}}
+  catch(e){if(seq!==mbSeq)return;MBerr=(e&&e.code)||'upstream_error';MBmsg=e&&e.message?String(e.message).slice(0,120):'';mbRes={q,list:[]}}
+  if(mbPick&&mbPick.inp===inp&&mbPick.q===q){mbPick=null;const L=mbRes.list;if(L.length&&sFor===inp){showSug(inp,true);const k=sList.indexOf(L[0]);pickSug(k<0?0:k);return}}
+  if(sFor===inp&&inp.value.trim()===q)showSug(inp,true)},260)}
+let MBmsg='';
 function coordHit(q){const m=q.match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);if(!m)return null;const lat=+m[1],lon=+m[2];if(Math.abs(lat)>90||Math.abs(lon)>180)return null;const label=lat.toFixed(5)+', '+lon.toFixed(5);return{label,name:label,st:'Coordinates',lon,lat}}
 function showSug(inp,fromMB){sFor=inp;const q=inp.value.trim(),ch=coordHit(q);let loc=search(q);if(ch)loc=[ch];
  const rem=mbRes.q===q?mbRes.list.filter(r=>!loc.some(l=>hav(l.lat,l.lon,r.lat,r.lon)<.3&&l.name.toLowerCase()===r.name.toLowerCase())):[];
- sList=(rem.length?loc.slice(0,4):loc).concat(rem).slice(0,10);sIdx=-1;if(!fromMB)mbSearch(inp,q);
- const note=q.length<3||ch?'':MB&&!MBerr?(mbRes.q===q?(rem.length?'':'No US address matches.'):'Searching addresses…'):MBerr==='none'?'Street-address search needs the Mapbox connector (in the Claude app or claude.ai). City names still work.':MBMSG[MBerr]||'Address search isn’t available right now. Cities still work.';
+ const addrFirst=/^\d/.test(q)||rem.length&&!loc.some(l=>l.name.toLowerCase().startsWith(q.toLowerCase()));
+ sList=(addrFirst?rem.concat(loc.slice(0,3)):(rem.length?loc.slice(0,4):loc).concat(rem)).slice(0,10);sIdx=-1;if(!fromMB)mbSearch(inp,q);
+ const note=q.length<3||ch?'':MBstate==='pending'?'Connecting to address search…':MB&&!MBerr?(mbRes.q===q?(rem.length?'':'No US address or place matches. Try the street number and city.'):'Searching every US address and business…'):MBerr==='none'?'Address search isn\u2019t reachable in this view: Claude didn\u2019t give this page access to Mapbox. City names still work.':(MBMSG[MBerr]||'Address search failed')+' ['+MBerr+(MBmsg?': '+MBmsg:'')+']'||'Address search isn’t available right now. Cities still work.';
  if(!sList.length&&!note){sug.style.display='none';return}
  sug.innerHTML=sList.map((p,i)=>`<li role="option" data-k="${i}" aria-selected="false"${p.mb?' class="mbx"':''}><span>${esc(p.name)}</span><span class="mut">${esc(p.st)}${p.mb?'<span class="src">Mapbox</span>':''}</span></li>`).join('')+(note?`<li class="note" aria-disabled="true">${esc(note)}</li>`:'');
  const box=$('p-trip').getBoundingClientRect(),r=inp.getBoundingClientRect();sug.style.left=(r.left-box.left)+'px';sug.style.top=(r.bottom-box.top+4)+'px';sug.style.width=r.width+'px';sug.style.display='block'}
@@ -1006,7 +1022,7 @@ document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;
  renderOut(t.dataset.k==='miles'?false:false)});
 document.addEventListener('keydown',e=>{if(!sFor||sug.style.display!=='block')return;
  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!sList.length)return;sIdx=(sIdx+(e.key==='ArrowDown'?1:-1)+sList.length)%sList.length;[...sug.children].forEach((li,i)=>li.setAttribute('aria-selected',i===sIdx))}
- else if(e.key==='Enter'){e.preventDefault();if(sList.length)pickSug(sIdx<0?0:sIdx)}else if(e.key==='Escape')sug.style.display='none'});
+ else if(e.key==='Enter'){e.preventDefault();const q=sFor.value.trim();if(sIdx>=0||(sList.length&&!(MB&&mbRes.q!==q&&q.length>=3&&/^\d/.test(q))))pickSug(sIdx<0?0:sIdx);else if(MB&&q.length>=3){mbPick={inp:sFor,q};mbSearch(sFor,q)}}else if(e.key==='Escape')sug.style.display='none'});
 document.addEventListener('focusin',e=>{if(e.target.classList?.contains('pl')&&innerWidth<900&&sheet!=='full')setSheet('full')});
 document.addEventListener('focusout',e=>{if(e.target.classList?.contains('pl'))setTimeout(()=>{if(document.activeElement!==e.target){sug.style.display='none';const s=S.trip.stops[+e.target.dataset.i];if(s&&s.lon==null&&resolve(s)){renderEditors();renderOut(true)}}},150)});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const st=S.trip.stops;let refit=false;
