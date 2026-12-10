@@ -397,6 +397,8 @@ function route(a,b,free){
   const cum=[0];let hrs=0;for(let i=1;i<lon.length;i++){const d=hav(lat[i-1],lon[i-1],lat[i],lon[i])*(i===1||i===lon.length-1?1.25:1.03);cum.push(cum[i-1]+d);hrs+=d/(sps[i-1]||48)}
   r={lon,lat,X:lon.map(v=>v*R2),Y:lat.map(mY),names,cum,miles:cum[cum.length-1],hrs}}
  if(!r&&BL){r=route(a,b,true);if(r)r={...r,noDetour:true}}
+ /* a detour much longer than the direct route isn't a real answer: keep the direct route and warn about each low bridge */
+ else if(r&&BL){const fr=route(a,b,true);if(fr&&fr!==r&&r.hrs>fr.hrs*1.4+.75)r={...fr,noDetour:true,detourH:r.hrs-fr.hrs}}
  RC.set(key,r);return r;
 }
 function pointAt(r,m){const c=r.cum;if(m<=0)return{lon:r.lon[0],lat:r.lat[0]};let lo=0,hi=c.length-1;while(hi-lo>1){const md=(lo+hi)>>1;if(c[md]<=m)lo=md;else hi=md}
@@ -484,7 +486,7 @@ function drawCh(vx0,vx1,vy0,vy1,z,dk){if(!CH||!+S.set.chOn||z<900)return;const f
 
 /* ---------- RV dump, water, diesel and low clearances: app/poi.json from data-tools/fetch_osm.py ----------
    dump/water: [lon,lat,name] · diesel: [lon,lat,name,truck stop 1/0] · clear: [lon,lat,height_ft,ref,name,osm_id] */
-let POI=null,POIG={},POIV=0,POIF='',NODEG=null,BLK=null,BLKK='';
+let POI=null,POIG={},POIV=0,POIF='',CLRSRC='',BRMAX=0,HASRV=false,NODEG=null,BLK=null,BLKK='';
 const PK={dump:['RV dump station','#7c3aed','<rect x="4" y="13" width="16" height="7" rx="2" fill="#fff"/><path d="M12 3v7m-4-3 4 4 4-4" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'],
  water:['RV water fill','#0284c7','<path d="M12 3C9.5 7.5 6.5 11 6.5 14.5a5.5 5.5 0 0 0 11 0C17.5 11 14.5 7.5 12 3z" fill="#fff"/>'],
  diesel:['Diesel','#15803d','<rect x="5" y="4" width="9" height="16" rx="1.5" fill="#fff"/><rect x="7" y="6" width="5" height="4" fill="#15803d"/><path d="M14 8h2.5l1.5 2v7a1.5 1.5 0 0 0 3 0V9l-2-3" stroke="#fff" stroke-width="1.8" fill="none" stroke-linejoin="round"/><text x="9.5" y="17.5" font-size="6.5" font-weight="900" text-anchor="middle" fill="#15803d" font-family="system-ui">D</text>']};
@@ -493,28 +495,31 @@ const POIIMG={};Object.keys(PK).forEach(k=>{const im=new Image();im.onload=()=>r
 const ftin=h=>{let f=Math.floor(h+1e-6),i=Math.round((h-f)*12);if(i===12){f++;i=0}return f+'′ '+i+'″'};
 const trlH=()=>{const t=trl();return t?(+t.ht||(TTm[t.type]||TTm.other)[5]):0};
 const lowLim=()=>{const h=trlH();return h?h+.5:0};/* trailer height + 6 in */
+const advisory=c=>c[6]==='NBI'&&/-[oa]$/.test(String(c[5]));/* NBI over-the-deck figures are inconsistent: warn, never route around */
 function refNames(ref){const out=new Set();String(ref||'').split(/[;,\/]/).forEach(x=>{const r=x.trim().toUpperCase().replace(/\s+/g,' ');let m;
  if(m=r.match(/^I[ -]?(\d+[A-Z]?)$/))out.add('I-'+m[1]);else if(m=r.match(/^US[ -]?(\d+[A-Z]?)$/))out.add('US-'+m[1]);
+ else if(m=r.match(/^R[ -]?(\d+[A-Z]?)$/)){out.add('I-'+m[1]);out.add('US-'+m[1]);out.add('SR-'+m[1]);out.add('Hwy '+m[1])}/* route number of any system */
  else if(m=r.match(/^(?:[A-Z]{2}|SR|HWY|SH)[ -]?(\d+[A-Z]?)$/)||r.match(/^(\d+[A-Z]?)$/)){out.add('SR-'+m[1]);out.add('Hwy '+m[1])}});return out}
 const segDist=(lon,lat,a,b)=>{const kx=Math.cos(lat*R2)*69.17,ky=69.05,ax=(LON[a]-lon)*kx,ay=(LAT[a]-lat)*ky,dx=(LON[b]-LON[a])*kx,dy=(LAT[b]-LAT[a])*ky,L2=dx*dx+dy*dy;let t=L2?-(ax*dx+ay*dy)/L2:0;t=Math.max(0,Math.min(1,t));return Math.hypot(ax+dx*t,ay+dy*t)};
 /* highway-map edges that pass a clearance lower than the trailer on the same numbered road: the router avoids them */
 function blocked(){const lim=lowLim();if(!POI||!lim||!ready)return null;const key=lim+'|'+POIV;if(BLKK===key)return BLK;BLKK=key;BLK=new Set();const NN=LON.length;
  if(!NODEG){NODEG=new Map();for(let u=0;u<NN;u++){const k=cellK(LON[u],LAT[u]);let a=NODEG.get(k);if(!a)NODEG.set(k,a=[]);a.push(u)}}
- for(const c of POI.clear){if(c[2]>=lim)continue;const nm=refNames(c[3]);if(!nm.size)continue;const cx=Math.floor(c[0]*4),cy=Math.floor(c[1]*4);
+ for(const c of POI.clear){if(c[2]>=lim||advisory(c))continue;const nm=refNames(c[3]);if(!nm.size)continue;const cx=Math.floor(c[0]*4),cy=Math.floor(c[1]*4);
   for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++){const a=NODEG.get(x+','+y);if(!a)continue;
-   for(const u of a){const A=ADJ[u];for(let k=0;k<A.length;k+=4){const v=A[k];if(!nm.has(NAMES[A[k+2]]))continue;if(segDist(c[0],c[1],u,v)<.35){BLK.add(u*NN+v);BLK.add(v*NN+u)}}}}}
+   for(const u of a){const A=ADJ[u];for(let k=0;k<A.length;k+=4){const v=A[k];if(!nm.has(NAMES[A[k+2]]))continue;if(segDist(c[0],c[1],u,v)<1){BLK.add(u*NN+v);BLK.add(v*NN+u)}}}}}
  return BLK.size?BLK:null}
 /* low clearances on a route: sure = the clearance's road number matches the route there; maybe = unnumbered road on an unnamed stretch */
-function lowOn(r){if(!POI||!r)return[];const lim=lowLim();if(!lim)return[];if(r._pv!==POIV){r._pc=nearRoute(r,POI.clear,POIG.clear,.35);r._pv=POIV}const out=[];
- for(const [j,o] of r._pc){const c=POI.clear[j];if(c[2]>=lim)continue;const rn=NAMES[r.names[Math.max(0,o.i-1)]]||'',nm=refNames(c[3]);
-  if(nm.size?nm.has(rn):(!rn&&o.off<.2))out.push({j,c,m:o.m,sure:!!nm.size,road:rn})}
+function lowOn(r){if(!POI||!r)return[];const lim=lowLim();if(!lim)return[];if(r._pv!==POIV){r._pc=nearRoute(r,POI.clear,POIG.clear,1);r._pv=POIV}const out=[];
+ const dup=new Set();for(const [j,o] of r._pc){const c=POI.clear[j];if(c[2]>=lim)continue;const dk=c[2].toFixed(1)+'|'+c[0].toFixed(3)+'|'+c[1].toFixed(3);if(dup.has(dk))continue;dup.add(dk);const rn=NAMES[r.names[Math.max(0,o.i-1)]]||'',nm=refNames(c[3]);
+  const match=nm.size&&nm.has(rn);/* numbered but on a differently named stretch within 1/4 mi: shared routes (US-169 on I-29) or a crossing road: flag, don't reroute */
+  if(match)out.push({j,c,m:o.m,sure:!advisory(c),adv:advisory(c),road:rn});else if(o.off<(nm.size?.25:.2)&&(nm.size||!rn))out.push({j,c,m:o.m,sure:false,adv:advisory(c),road:rn})}
  return out.sort((a,b)=>a.m-b.m)}
 function nearPOI(lon,lat){if(!POI||lon==null)return'';let h='';for(const k of ['dump','water','diesel']){let b=null,bd=15;const cx=Math.floor(lon*4),cy=Math.floor(lat*4);
   for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++){const a=POIG[k].get(x+','+y);if(a)for(const j of a){const q=POI[k][j],d=hav(lat,lon,q[1],q[0]);if(d<bd){bd=d;b=q}}}
   if(b)h+=`<span class="pch"><img src="${POIIMG[k].src}" alt="">${PK[k][0]} ${bd<1?'under 1':Math.round(bd)} mi${k==='diesel'&&b[3]?' (truck stop)':''}</span>`}
  return h?`<div>${h}</div>`:''}
 function poiHTML(k,q){if(k==='clear'){const lim=lowLim(),bad=lim&&q[2]<lim;return `<div style="display:flex;gap:10px;align-items:center"><span class="clrs" style="font-size:16px">${ftin(q[2])}</span><div><b>Low clearance</b><span class="mut">${esc([q[3],q[4]].filter(Boolean).join(' · ')||'Road not named in the data')}</span></div></div>
-  <span class="mut" style="margin-top:6px">${lim?(bad?`<span class="warn">Too low for your trailer</span> (${trlH()} ft + 6 in margin).`:`Clears your trailer (${trlH()} ft + 6 in margin).`):'Pick a trailer to check it.'} Posted height from OpenStreetMap; signs on site win.</span>`}
+  <span class="mut" style="margin-top:6px">${lim?(bad?`<span class="warn">Too low for your trailer</span> (${trlH()} ft + 6 in margin).`:`Clears your trailer (${trlH()} ft + 6 in margin).`):'Pick a trailer to check it.'} ${q[6]==='NBI'?'Measured minimum clearance from the National Bridge Inventory (FHWA); the posted sign may read a few inches lower':'Posted height from OpenStreetMap'}; signs on site win.</span>`}
  return `<div style="display:flex;gap:10px;align-items:center">${poiSVG(k,36)}<div><b>${esc(q[2]||PK[k][0])}</b><span class="mut">${PK[k][0]}${k==='diesel'&&q[3]?' · truck stop (large vehicles)':''}</span></div></div>${nearby(nearestPlace(q[0],q[1]))}`}
 function drawPOI(vx0,vx1,vy0,vy1,z){if(!POI)return;const lim=lowLim();
  if(z>=2600){const s2=z>6000?30:24;for(const k of ['dump','water','diesel']){const im=POIIMG[k];if(!im.complete)continue;let n=0;inView(POIG[k],vx0,vx1,vy0,vy1,j=>{const q=POI[k][j],x=sx(q[0]*R2),y=sy(mY(q[1]));if(x<-20||x>W+20||y<-20||y>H+20)return;ctx.drawImage(im,x-s2/2,y-s2/2,s2,s2);PINS.push({x,y,p:{k:'poi',t:k,q}});if(++n>1500)return false})}}
@@ -801,14 +806,18 @@ function renderOut(refit){
  const LG=legs(),p=plan(cr,false,LG),base=plan(cr,true,LG);PLAN=p;
  const fin=p.ev[p.ev.length-1],sv=base.nFast-p.nFast,sm=base.road-p.road;
  /* low clearances: what's left on the chosen route, and what the detour avoided */
- let clr=[],avoided=0,noDet=false;const avS=new Set();if(tr&&POI&&!p.missing){let off=0;const st=S.trip.stops;LG.forEach((L,i)=>{if(!L)return;if(L.r){const sc=L.D/L.r.miles;lowOn(L.r).forEach(x=>clr.push({...x,mile:off+x.m*sc,li:i}));if(L.r.noDetour)noDet=true;
+ let clr=[],avoided=0,noDet=false;const avS=new Set();if(tr&&POI&&!p.missing){let off=0;const st=S.trip.stops;LG.forEach((L,i)=>{if(!L)return;if(L.r){const sc=L.D/L.r.miles;lowOn(L.r).forEach(x=>clr.push({...x,mile:off+x.m*sc,li:i}));if(L.r.noDetour)noDet=Math.max(+noDet||0,L.r.detourH||.01);
    const fr=route(st[i-1],st[i],true);if(fr&&fr!==L.r){const keep=new Set(lowOn(L.r).map(x=>x.j));lowOn(fr).forEach(x=>{if(x.sure&&!keep.has(x.j))avS.add(x.j)})}}off+=L.D||0});avoided=avS.size}
  p.clr=clr;
  const clrHTML=!tr?'':!POI?`<div class="clrw">Low-bridge data isn't loaded, so bridge heights on this route aren't checked.</div>`:
-  (clr.filter(x=>x.sure).length?`<div class="clrw bad">⚠ ${clr.filter(x=>x.sure).map(x=>`<span class="clrs">${ftin(x.c[2])}</span> on ${esc(x.road||'the route')} near ${esc(nearestPlace(x.c[0],x.c[1])||'mile '+Math.round(x.mile))}`).join('; ')}. Your trailer is ${trlH()} ft.${noDet?' No way around on the highway map: check your route.':''}</div>`:'')+
-  (clr.filter(x=>!x.sure).length?`<div class="clrw">${clr.filter(x=>!x.sure).length} low clearance${clr.filter(x=>!x.sure).length>1?'s':''} under ${trlH()} ft + 6 in may be on local roads of this route: check signs.</div>`:'')+
+  (()=>{const su=clr.filter(x=>x.sure);if(!su.length)return'';const one=x=>`<span class="clrs">${ftin(x.c[2])}</span> on ${esc(x.road||'the route')} near ${esc(nearestPlace(x.c[0],x.c[1])||'mile '+Math.round(x.mile))}`,lo=su.slice().sort((a,b)=>a.c[2]-b.c[2])[0];
+  const det=noDet?(noDet>.5?` Going around would add about ${hm(noDet*60)}, so this route goes under them: plan another way or check each one.`:' No way around on the highway map: check your route.'):'';
+  return `<div class="clrw bad">⚠ ${su.length<=3?su.map(one).join('; '):`${su.length} bridges lower than your trailer + 6 in on this route. Lowest: ${one(lo)}. Each one is listed in Directions`}. Your trailer is ${trlH()} ft.${det}</div>`})()+
+  (clr.filter(x=>!x.sure&&!x.adv).length?`<div class="clrw">${clr.filter(x=>!x.sure&&!x.adv).length} low clearance${clr.filter(x=>!x.sure&&!x.adv).length>1?'s':''} under ${trlH()} ft + 6 in may be on this route (a road crossing it or a shared highway stretch): check signs.</div>`:'')+
+  (clr.filter(x=>x.adv).length?`<div class="clrw">${clr.filter(x=>x.adv).length} bridge record${clr.filter(x=>x.adv).length>1?'s':''} on this route list${clr.filter(x=>x.adv).length>1?'':'s'} a clearance under ${trlH()} ft + 6 in. These figures look wrong, so the route isn't changed: watch for signs.</div>`:'')+
   (avoided?`<div class="clrw ok">Routed around ${avoided} bridge${avoided>1?'s':''} lower than your trailer (${trlH()} ft + 6 in).</div>`:'')+
-  (!clr.length&&!avoided?`<div class="dnote">No known clearances under ${ftin(lowLim())} on this route (OpenStreetMap; unmapped bridges aren't covered).</div>`:'');
+  (!clr.length&&!avoided?`<div class="dnote">No known clearances under ${ftin(lowLim())} on this route (${esc(CLRSRC)}${HASRV?'':'; bridges only'}).</div>`:'')+
+  (BRMAX&&lowLim()>BRMAX&&!POI.clear.some(c=>c[6]!=='NBI')?`<div class="clrw">Bridge data covers clearances under ${ftin(BRMAX)}; your trailer + 6 in is taller, so check heights yourself.</div>`:'');
  const farL=LG.find(L=>L&&L.far);
  $('eta').innerHTML=farL?`<div class="big">Can't route there yet</div><div class="mut">${esc(farL.far)} is outside the highway map. Routes and charging plans work in the US, Canada and Mexico for now.</div>`:p.missing?`<div class="big">${ready?'Add your stops':'Loading map…'}</div><div class="mut">Type an address, a city or coordinates for each stop and pick it from the list.</div>`:
   `<div class="mut" style="font-weight:700">${p.now?'If you leave now, '+clk(p.ev[0].clock):'Leaving '+dayLab(p.off)+' at '+clk(p.ev[0].clock)}</div><div class="big num">Arrive ${(p.off+fin.day-1)?dayLab(p.off+fin.day-1)+' ':''}${clk(fin.clock)}</div>
@@ -836,7 +845,7 @@ function renderOut(refit){
  SS.forEach(s=>items.push({m:s.start,h:`<li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M6 11l6-6 6 6"/></svg></span><div>${roadTag(s.name)} ${s.dir}</div><span class="num mut">${Math.round(s.mi)} mi</span></li>`}));
  p.ev.forEach(e=>{if(e.t==='fast')items.push({m:e.mile+.01,h:`<li><span class="ic c">${BOLT}</span><div><b>${e.stn!=null?'Charge at '+esc(CH[e.stn][7]):(car().dc===false?'Level 2 charge':'Charge')+' '+(e.near?'near '+esc(e.near):'')}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · ${hm(e.min)}</span></div><span class="num mut">${clk(e.clock)}</span></li>`});
   if(e.t==='arrive')items.push({m:e.mile-1e-4,h:`<li><span class="ic a"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></span><div><b>Arrive ${esc(e.place)}</b><span class="mut">battery ${pc(e.soc)}</span></div><span class="num mut">${clk(e.clock)}</span></li>`})});
- (p.clr||[]).forEach(x=>items.push({m:x.mile,h:`<li><span class="ic" style="background:#fee2e2;color:#7f1d1d">⚠</span><div><b>Low clearance <span class="clrs">${ftin(x.c[2])}</span></b><span class="mut">${x.sure?'On '+esc(x.road):'Possibly on this route'} · your trailer is ${trlH()} ft</span></div><span class="num mut">mile ${Math.round(x.mile)}</span></li>`}));
+ (p.clr||[]).forEach(x=>items.push({m:x.mile,h:`<li><span class="ic" style="background:#fee2e2;color:#7f1d1d">⚠</span><div><b>Low clearance <span class="clrs">${ftin(x.c[2])}</span></b><span class="mut">${x.sure?'On '+esc(x.road):x.adv?'Doubtful figure on '+esc(x.road||'a bridge')+', watch for signs':'Possibly on this route'} · your trailer is ${trlH()} ft</span></div><span class="num mut">mile ${Math.round(x.mile)}</span></li>`}));
  items.sort((a,b)=>a.m-b.m);$('steps').innerHTML=items.map(i=>i.h).join('')||'<li class="mut">Add stops to see directions.</li>';
  PLAN.steps=SS;buildTrack();computeAhead();
  // compare
@@ -1048,7 +1057,12 @@ get('cars.json',()=>{}).then(c=>{CARS=c;fillPick()}).catch(()=>{$('mk').innerHTM
 Promise.all([get('base.json',n=>{got[0]=n;pr()}),get('net.json',n=>{got[1]=n;pr()})]).then(([b,net])=>{
  BASE={C:(b.c||[]).map(l=>({x:l.map(p=>p[0]/1000*R2),y:l.map(p=>mY(p[1]/1000))})),L:b.l.map(rg=>({x:rg.map(p=>p[0]/1000*R2),y:rg.map(p=>mY(p[1]/1000))})),B:b.b.map(l=>({x:l.map(p=>p[0]/1000*R2),y:l.map(p=>mY(p[1]/1000))})),S:b.s.map(s=>({n:s[0],x:s[1]/1000*R2,y:mY(s[2]/1000)}))};
  build(net);ready=true;S.trip.stops.forEach(resolve);renderEditors();renderOut(true);
- get('poi.json',()=>{}).then(d=>{if(!d||!Array.isArray(d.clear))return;POI=d;POIF=d.fetched||'';for(const k of ['dump','water','diesel','clear'])POIG[k]=gridOf(POI[k]||(POI[k]=[]));POIV++;RC.clear();renderOut()}).catch(()=>{});
+ /* RV/diesel/clearances from OpenStreetMap (poi.json) and bridge clearances from the National Bridge Inventory (bridges.json); either may be missing */
+ Promise.allSettled([get('poi.json',()=>{}),get('bridges.json',()=>{})]).then(([a,b])=>{const P={dump:[],water:[],diesel:[],clear:[]},src=[];
+  const o=a.status==='fulfilled'&&a.value&&Array.isArray(a.value.clear)?a.value:null,n=b.status==='fulfilled'&&b.value&&Array.isArray(b.value.clear)?b.value:null;
+  if(o){for(const k of ['dump','water','diesel'])P[k]=o[k]||[];P.clear=o.clear.map(c=>c.length>6?c:c.concat(['OSM']));src.push('OpenStreetMap')}
+  if(n){P.clear=P.clear.concat(n.clear);BRMAX=+n.max_ft||0;src.push('National Bridge Inventory')}
+  if(!o&&!n)return;POI=P;CLRSRC=src.join(' + ');POIF=(n&&n.fetched)||(o&&o.fetched)||'';HASRV=!!o;for(const k of ['dump','water','diesel','clear'])POIG[k]=gridOf(POI[k]);POIV++;RC.clear();renderOut()});
  get('chargers.json',()=>{}).then(d=>{if(!d||!Array.isArray(d.stations))return;CHN=d.networks||[];CH=d.stations;CHF=d.fetched||'';CHG=gridOf(CH);CHX=CH.map(s=>s[0]*R2);CHY=CH.map(s=>mY(s[1]));CHV++;renderOut()}).catch(()=>{});
  const ld=$('load');ld.style.opacity=0;setTimeout(()=>ld.remove(),350);
 }).catch(err=>{$('lp').textContent='The map could not load. Reload to try again.'});

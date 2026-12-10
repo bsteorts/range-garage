@@ -17,7 +17,7 @@ A map-first EV road-trip planner for households with more than one EV, and for t
 - Waze-style driver reports (traffic, police, crash, construction, stopped vehicle, hazard, road closed), shared between users and shown as alerts ahead while driving
 - Links near each stop for gas, diesel, RV dump stations and fresh water
 - RV and towing layer (when `app/poi.json` is present): RV dump stations, RV water fill points and diesel stations (truck stops flagged) as icons on the map and listed with their distance next to each stop; low clearances drawn as yellow height signs, red when lower than your trailer
-- Low bridges: with a trailer selected, the router avoids highway stretches with a posted clearance lower than the trailer's height + 6 in, says how many it routed around, and warns (in the trip summary, directions and while driving) about any it can't avoid. Without `poi.json` it says bridge heights aren't checked
+- Low bridges (National Bridge Inventory, plus OpenStreetMap when `poi.json` is present): with a trailer selected, the router avoids highway stretches with a posted clearance lower than the trailer's height + 6 in, says how many it routed around, and warns (in the trip summary, directions and while driving) about any it can't avoid. Without `poi.json` it says bridge heights aren't checked
 - Real DC fast chargers (when `app/chargers.json` is present): every public DC fast station on the map, with an icon showing its number of fast chargers, colored by network and faded if it doesn't fit your plug. Tap one for its network, plug types (CCS / NACS / CHAdeMO), max kW, number of chargers and a pull-through icon (yes / no / unknown)
 - Charger map you can work with: zoom in to street level (about 2 m per pixel); nearby sites group into dark circles with a count (green ring = how many fit your car) so icons never stack; tap a group to zoom in, or to get a list when several sites share one spot (766 such spots in the data); each site's card has "Add as a stop" and "Zoom in"; a layers button filters the map to chargers that fit your car or by minimum power (50 / 150 / 250+ kW)
 - The trip planner stops only at real stations within 1.5 mi of the route that fit one of the car's plugs: each car in Garage has its charge port (CCS, NACS or CHAdeMO) and the adapters you carry, so a CCS car with a NACS adapter also uses Tesla Superchargers, and a NACS car with a CCS adapter also uses CCS stations. Charge time uses the station's kW, and each stop adds a small detour estimate. Without `chargers.json`, stops are estimated spots and the app says so
@@ -41,9 +41,11 @@ Then open http://localhost:8000. Opening the file directly won't work, because t
 | `app/net.json` | US highway graph: nodes, road sequences with names, connector links, ~680 places |
 | `app/base.json` | US land outline, state borders and state label points |
 | `app/chargers.json` | 19,045 public DC fast charging stations in the US and Canada (DOE data, Dec 10, 2026) from `fetch_chargers.py`, with max kW per plug type |
+| `app/bridges.json` | 49,808 bridge clearances under 16 ft 6 in from the National Bridge Inventory (FHWA, via BTS NTAD, Dec 2026), built by `build_bridges.py` |
 | `app/poi.json` | RV dump, water, diesel and low clearances from `fetch_osm.py` (not in the repo yet: the Overpass server is down) |
 | `app/cars.json` | EV catalog from EPA: `[make, model, year, trim, drive, EPA range mi, usable kWh, mi/kWh at 65 mph*, peak kW, published battery kWh or null, estimated flag, trim name, official 10–80% minutes or 0]` |
 | `data-tools/fetch_chargers.py` | Builds `chargers.json` from the DOE station API (developer.nlr.gov) |
+| `data-tools/build_bridges.py` | Builds `bridges.json` from the NTAD National Bridge Inventory CSV |
 | `data-tools/fetch_osm.py` | Builds `poi.json` from OpenStreetMap via an Overpass server |
 | `data-tools/fetch_osm_geofabrik.py` | Same output from Geofabrik extracts when no Overpass server works (needs `pip install osmium`) |
 | `data-tools/build_graph.py` | Builds `net.json` from Natural Earth roads and populated places |
@@ -70,7 +72,7 @@ These are estimates, not official figures, and the app labels them:
 - The detour to a station: 2 × its distance from the highway line at about 40 mph
 - Without `chargers.json`: charge stops are evenly spaced estimated spots, not stations
 - A trailer's height until you set it: a typical figure for its type (for example 11 ft for a travel trailer), labeled "typical for this type, set yours"
-- The bridge check adds a 6 in safety margin to the trailer height. Clearances are posted heights from OpenStreetMap, which is incomplete: a bridge with no recorded height is not known to be safe
+- The bridge check adds a 6 in safety margin to the trailer height. National Bridge Inventory heights are measured minimums, not the posted sign, which is usually a few inches lower. The road under a bridge is read from a text description ("I-65", "Route 101", "AL - 149"), so some matches are inferred: "Route 101" with no system given matches any highway numbered 101 at that spot. Clearances listed over a bridge's own deck, and Interstates listed under 13 ft 6 in (21 records), are treated as doubtful: the app warns about them but doesn't reroute. A detour that would make a leg more than about 40% (+45 min) longer isn't taken; the app keeps the direct route and lists each low bridge Clearances are posted heights from OpenStreetMap, which is incomplete: a bridge with no recorded height is not known to be safe
 
 Not available from any source the app uses: live charger availability ("4/6 free") and pull-through stalls. The DOE downloads have neither, so every station shows pull-through "unknown".
 
@@ -88,6 +90,9 @@ NLR_API_KEY=DEMO_KEY python3 data-tools/fetch_chargers.py
 # or from the two CSVs at afdc.energy.gov/data_download (Alternative fuel stations, Current, Electric,
 # Public, Available): the stations file and the "EV charging units" file, which has kW per plug
 python3 data-tools/fetch_chargers.py --file alt_fuel_stations.csv --units alt_fuel_stations_ev_charging_units.csv
+
+# Bridge clearances (National Bridge Inventory CSV from BTS NTAD / geodata.bts.gov)
+python3 data-tools/build_bridges.py NTAD_National_Bridge_Inventory.csv
 
 # RV dump, water, diesel, low clearances (OpenStreetMap)
 OVERPASS_URL=https://overpass.kumi.systems/api/interpreter python3 data-tools/fetch_osm.py
@@ -114,4 +119,5 @@ cd data-tools && npm i us-atlas@3.0.1 world-atlas@2.0.2 topojson-client@3.1.0 &&
 - State outlines: us-atlas (from US Census Bureau cartographic boundaries)
 - Vehicle data: US EPA / DOE fueleconomy.gov
 - Charging stations: US DOE Alternative Fuels Data Center (developer.nlr.gov)
+- Bridge clearances: National Bridge Inventory, Federal Highway Administration (via BTS NTAD)
 - RV dump, water, diesel, clearances: © OpenStreetMap contributors (ODbL)

@@ -29,7 +29,17 @@ Still open:
   CCS car with a NACS adapter may be sent to a Supercharger that only serves Teslas. Needs a source that
   flags non-Tesla access.
 
-## 2. RV + towing data (needs an Overpass server or download.geofabrik.de)
+## 2. RV + towing data
+**Bridge clearances: done (branch `bridge-clearances`).** `app/bridges.json` from the National Bridge Inventory
+(49,808 clearances under 16 ft 6 in; 20,948 tied to a numbered highway). Checks run: LA → Monterey with 11, 13,
+14 and 15 ft trailers (none under 14 ft 6 in on US-101 in that corridor; 15 ft lists 82 bridges and keeps the
+direct route because the detour would be absurd), SF → Santa Rosa (a doubtful 13 ft figure on US-101 warns only),
+St. Joseph MO (US-169 shares I-29: flagged "check signs").
+Known limits: the road under a bridge comes from free text; concurrent routes (US-169 on I-29) only get a
+"check signs" note because the highway map names one route per road; NBI figures have errors (marked doubtful
+where obvious). RV dump, water fill and diesel still need OpenStreetMap:
+
+### OpenStreetMap part (needs an Overpass server or download.geofabrik.de)
 overpass-api.de bans shared cloud servers. `overpass.kumi.systems` is allowed but its database was down
 on Dec 9, 2026. Run `python3 data-tools/fetch_osm.py` when it is up to write `app/poi.json`:
 RV dump stations, water fill points, diesel stations (truck stops flagged), and low clearances under 15 ft.
