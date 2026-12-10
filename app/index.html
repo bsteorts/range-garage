@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Range Garage</title>
+<meta name="claude:search" content="A map-first EV road-trip navigator for households with more than one electric car, styled like a navigation app. A full-screen highway map shows the route, fast-charging stops and battery level, with a planner panel for stops, places you can plug in overnight, trailers you tow, and turn-by-turn directions with a drive preview. Similar to A Better Routeplanner or Waze, built for EVs and towing.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a navigation app you trust at 70 mph: calm, big, legible.
+   IDEA: a highway map with a guide-sign planner floating over it.
+   PICTURE: the full-screen map itself, route in electric blue, charge stops as bolt pins.
+   COLOUR and TYPE: map neutrals, route blue #2563eb, guide-sign green #0f6e43 for driving, signal red for warnings; Overpass (Highway Gothic's descendant).
+   LAYOUT: map fills the screen; planner is a left card on wide screens and a bottom sheet on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141a21);--ink:light-dark(#121820,#e9eef4);--mut:light-dark(#5b6675,#9aa7b6);--line:light-dark(#e1e5eb,#2a3440);--soft:light-dark(#f2f4f7,#1c242e);--blue:#2563eb;--blueT:light-dark(#1d4fd0,#7fa8ff);--green:#0f6e43;--red:light-dark(#c8102e,#ff6b78);--sh:0 10px 30px rgba(10,20,40,.18),0 2px 6px rgba(10,20,40,.12)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,"Segoe UI",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+input,select,button{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blueT);outline-offset:2px}
+.mut{color:var(--mut);font-size:14px}.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#map{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
+#map.drag{cursor:grabbing}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:var(--soft);z-index:50;transition:opacity .3s}
+#load div{text-align:center}#load b{display:block;font-size:28px;font-weight:800}
+.ctl{position:fixed;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));display:grid;gap:8px;z-index:5}
+.ctl button{width:46px;height:46px;border-radius:12px;border:0;background:var(--bg);box-shadow:var(--sh);display:grid;place-items:center;font-size:22px;font-weight:800}
+.ctl svg{width:22px;height:22px}
+#pop{position:fixed;z-index:8;background:var(--bg);border-radius:14px;box-shadow:var(--sh);padding:12px 14px;width:min(300px,86vw);display:none;font-size:15px}
+#pop b{display:block;font-size:17px}
+</style>
+<canvas id="map" aria-label="Route map"></canvas>
+<div id="load"><div><b>Range Garage</b><span class="mut" id="lp">Loading highway map…</span></div></div>
+<div class="ctl" id="ctl">
+  <button id="zin" aria-label="Zoom in">+</button>
+  <button id="zout" aria-label="Zoom out">−</button>
+  <button id="fit" aria-label="Show whole route"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+</div>
+<div id="pop" role="dialog"></div>
+
+<style>
+#panel{position:fixed;z-index:10;background:var(--bg);box-shadow:var(--sh);display:flex;flex-direction:column;overflow:hidden}
+@media(min-width:900px){#panel{left:14px;top:14px;bottom:14px;width:430px;border-radius:18px}#handle{display:none}}
+@media(max-width:899px){#panel{left:0;right:0;bottom:0;border-radius:20px 20px 0 0;height:var(--sh-h,52vh);transition:height .25s ease;padding-bottom:env(safe-area-inset-bottom)}}
+#handle{border:0;background:none;padding:8px 0 2px;width:100%;display:grid;place-items:center;min-height:28px}
+#handle i{width:44px;height:5px;border-radius:9px;background:var(--line)}
+.ph{padding:10px 16px 0;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;margin-bottom:8px}
+.brand svg{width:28px;height:28px;flex:none}
+.tabs{display:flex;gap:4px}
+.tabs button{flex:1;border:0;background:none;padding:10px 4px 12px;font-weight:700;color:var(--mut);border-bottom:3px solid transparent;min-height:44px}
+.tabs button[aria-selected=true]{color:var(--blueT);border-color:var(--blue)}
+.pb{overflow-y:auto;padding:14px 16px 24px;flex:1;overscroll-behavior:contain}
+.pane{display:none}.pane.on{display:block}
+h2{font-size:18px;font-weight:800;margin:20px 0 8px;line-height:1.2}
+</style>
+<aside id="panel" aria-label="Trip planner">
+  <button id="handle" aria-label="Expand or shrink panel"><i></i></button>
+  <div class="ph">
+    <div class="brand"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2563eb"/><path d="M18 5 9 18h6l-2 9 10-14h-6z" fill="#fff"/></svg>Range Garage</div>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="trip" aria-selected="true">Trip</button>
+      <button role="tab" data-tab="drive" aria-selected="false">Drive</button>
+      <button role="tab" data-tab="garage" aria-selected="false">Garage</button>
+      <button role="tab" data-tab="rules" aria-selected="false">Settings</button>
+    </div>
+  </div>
+  <div class="pb" id="pb">
+
+<style>
+.eta{background:var(--soft);border-radius:14px;padding:12px 14px;display:grid;gap:2px}
+.eta .big{font-size:26px;font-weight:800;line-height:1.1}
+.eta .sub{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:15px}
+.eta .save{font-size:14px;color:var(--green);font-weight:700}
+:root[data-theme=dark] .eta .save{color:#5fd49a}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .eta .save{color:#5fd49a}}
+.sel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:12px 0}
+label.f{display:grid;gap:3px;font-size:13px;color:var(--mut)}
+input,select{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 10px;min-height:44px;width:100%}
+.stops{position:relative;margin-top:6px}
+.st{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:start;padding:6px 0;position:relative}
+.st::before{content:"";position:absolute;left:13px;top:34px;bottom:-8px;border-left:2px dotted var(--line)}
+.st:last-child::before{display:none}
+.dot{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;color:#fff;background:#4b5563;margin-top:8px}
+.st:first-child .dot{background:var(--green)}.st:last-child .dot{background:#c8102e}
+.opts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}
+.pill{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;font-size:14px;font-weight:700;min-height:36px;display:inline-flex;align-items:center;gap:6px}
+.pill[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.pill svg{width:14px;height:14px}
+.soc{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--mut)}
+.soc input{width:76px;min-height:36px;padding:5px 8px}
+.x{border:0;background:none;color:var(--mut);font-size:22px;width:36px;height:44px}
+.mi{width:110px;min-height:36px;padding:5px 8px;font-size:14px}
+.acts{display:flex;gap:8px;margin:8px 0 0 36px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:8px 14px;font-weight:700;min-height:44px}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+#sugg{position:absolute;z-index:20;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);list-style:none;margin:0;padding:4px;display:none;max-height:300px;overflow:auto}
+#sugg li{padding:10px 12px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+#sugg li[aria-selected=true],#sugg li:hover{background:var(--soft)}
+.chart{position:relative;height:150px;margin-top:8px}.chart svg{position:absolute;inset:0;width:100%;height:100%}
+.it{list-style:none;margin:0;padding:0}
+.it li{display:grid;grid-template-columns:4.9em minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.it time{font-weight:800;white-space:nowrap;font-size:15px}
+.it b{display:block}.it .mut{display:block}
+.tag{display:inline-block;font-size:12px;font-weight:800;border-radius:4px;padding:1px 6px;margin-right:6px;background:var(--blue);color:#fff}
+.tag.o{background:var(--green)}
+.warn{color:var(--red);font-weight:700}
+.nb{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:13px;margin-top:2px}.nb a{color:var(--blueT);font-weight:700;padding:3px 0}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:600}
+td.n,th.n{text-align:right}tr.best td:first-child{font-weight:800;color:var(--blueT)}
+.pick{font-weight:800;margin:0 0 6px}
+</style>
+<section class="pane on" id="p-trip">
+  <div class="eta" id="eta"></div>
+  <div class="sel">
+    <label class="f">Car<select id="carSel"></select></label>
+    <label class="f">Towing<select id="tow"></select></label>
+  </div>
+  <div class="stops" id="trip"></div>
+  <ul id="sugg" role="listbox"></ul>
+  <div class="acts"><button class="btn" id="addStop">+ Add stop</button><button class="btn" id="round">Return home</button></div>
+  <h2>Battery along the way</h2>
+  <div class="chart"><svg id="chart" role="img" aria-label="Battery level across the trip"></svg></div>
+  <h2>Stops and charging</h2>
+  <ul class="it" id="itin"></ul>
+  <h2>Which car for this trip?</h2>
+  <p class="pick" id="pick"></p>
+  <div style="overflow-x:auto"><table id="cmp"></table></div>
+</section>
+
+<style>
+.steps{list-style:none;margin:0;padding:0}
+.steps li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.steps .ic{width:36px;height:36px;border-radius:10px;background:var(--soft);display:grid;place-items:center}
+.steps .ic svg{width:20px;height:20px}
+.steps .ic.c{background:var(--blue);color:#fff}.steps .ic.a{background:#c8102e;color:#fff}
+.road{display:inline-block;font-weight:800;border-radius:5px;padding:0 6px;margin-right:4px;font-size:14px}
+.road.i{background:#1d4fa3;color:#fff}.road.u{background:#fff;color:#111;border:1.5px solid #111}.road.s{background:var(--soft);border:1px solid var(--line)}
+</style>
+<section class="pane" id="p-drive">
+  <button class="btn pri" id="go" style="width:100%;font-size:18px;min-height:52px">Start drive preview</button>
+  <p class="mut">Preview the drive along the route with live battery and charging prompts. Live GPS turn-by-turn comes with the phone app.</p>
+  <h2>Directions</h2>
+  <ul class="steps" id="steps"></ul>
+</section>
+
+<style>
+.cards{display:grid;gap:10px}
+.card{border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:8px}
+.card .hd{display:flex;justify-content:space-between;align-items:center;font-weight:800}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.plans{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+.plans button{border:2px solid var(--line);background:var(--bg);border-radius:14px;padding:10px;text-align:left;min-height:64px}
+.plans button[aria-pressed=true]{border-color:var(--blue);background:color-mix(in srgb,var(--blue) 8%,var(--bg))}
+.plans b{display:block;font-size:17px}
+.lock{opacity:.5}
+</style>
+<section class="pane" id="p-garage">
+  <div class="plans" id="planbox"></div>
+  <p class="mut">Free covers one car and one trailer. Plus covers every car and trailer in your household and compares which car suits each trip. Payments aren't connected yet; the switch previews each plan.</p>
+  <h2>Cars</h2>
+  <div class="cards" id="cars"></div>
+  <h2>Add a car</h2>
+  <div class="row"><label class="f">Make<select id="mk"></select></label><label class="f">Model<select id="md"></select></label></div>
+  <label class="f" style="margin-top:8px">Trim, battery and drivetrain<select id="vr"></select></label>
+  <button class="btn pri" id="addCar" style="margin-top:8px;width:100%">Add</button>
+  <p class="mut"><span id="mcount"></span> Coming soon: Rivian R3X and R3 (specs not out), R2 Standard with the smaller battery (late 2027).</p>
+  <p class="mut">Range is the official EPA figure. Usable battery and real highway efficiency at about 65 mph are worked out from the EPA numbers; peak charging power is a typical figure for the model. Edit any of them to match your car.</p>
+  <h2>Trailers</h2>
+  <div class="cards" id="trls"></div>
+  <div class="row" style="margin-top:10px;align-items:end"><label class="f">Add a trailer<select id="ttype"></select></label><button class="btn" id="addTrl">Add</button></div>
+  <p class="mut">Towing adds energy for weight and for the air a trailer pushes: a boxy camper roughly halves range, a jet ski trailer costs far less.</p>
+</section>
+
+<section class="pane" id="p-rules">
+  <div class="cards" id="rules" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)"></div>
+  <p class="mut" style="margin-top:16px">Routes follow the US highway network (Natural Earth). Charging stops are placed where the battery needs them; confirm the exact charger in PlugShare or your car. Gas, diesel, RV dump and water links search near each stop in Google Maps. Everything you enter is saved in this browser.</p>
+</section>
+  </div>
+</aside>
+
+<style>
+#banner{position:fixed;z-index:12;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));background:var(--green);color:#fff;border-radius:18px;box-shadow:var(--sh);padding:14px 16px;display:none;grid-template-columns:56px minmax(0,1fr);gap:12px;align-items:center;max-width:620px;margin:0 auto}
+#banner svg{width:52px;height:52px}
+#banner .r{font-size:clamp(24px,5vw,32px);font-weight:800;line-height:1.05}
+#banner .d{font-size:16px;opacity:.92}
+#nextc{position:fixed;z-index:12;left:50%;transform:translateX(-50%);top:calc(max(12px,env(safe-area-inset-top)) + 104px);background:var(--bg);border-radius:12px;box-shadow:var(--sh);padding:8px 14px;font-weight:700;display:none;white-space:nowrap;font-size:15px}
+#dbar{position:fixed;z-index:12;left:0;right:0;bottom:0;background:var(--bg);box-shadow:var(--sh);border-radius:20px 20px 0 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:none;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+#dbar .big{font-size:24px;font-weight:800;line-height:1.1}
+#dbar .acts2{display:flex;gap:6px}
+#dbar button{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--soft);font-weight:800;padding:0 14px}
+#dbar #exit{background:#c8102e;border-color:#c8102e;color:#fff}
+.batt{display:inline-flex;align-items:center;gap:6px}
+.batt i{display:inline-block;width:34px;height:16px;border:2px solid currentColor;border-radius:4px;position:relative}
+.batt i::after{content:"";position:absolute;left:1px;top:1px;bottom:1px;width:calc(var(--p) * 28px);background:var(--g,#16a34a);border-radius:2px}
+body.driving #panel,body.driving #ctl{display:none}
+body.driving #banner,body.driving #dbar{display:grid}
+</style>
+<div id="banner" aria-live="polite"><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M24 42V10M12 22 24 10l12 12"/></svg><div><div class="r" id="bRoad"></div><div class="d" id="bDist"></div></div></div>
+<div id="nextc"></div>
+<div id="dbar"><div><div class="big" id="dEta"></div><div class="mut" id="dSub"></div></div><div class="acts2"><button id="pause">Pause</button><button id="spd">1×</button><button id="exit">Exit</button></div></div>
+
+<script>
+{
+/* ---------- data ---------- */
+const EXTRA=`Los Angeles,CA,34.05,-118.24|San Diego,CA,32.72,-117.16|San Francisco,CA,37.77,-122.42|San Jose,CA,37.34,-121.89|Sacramento,CA,38.58,-121.49|Fresno,CA,36.74,-119.79|Bakersfield,CA,35.37,-119.02|Santa Barbara,CA,34.42,-119.70|San Luis Obispo,CA,35.28,-120.66|Paso Robles,CA,35.63,-120.69|Monterey,CA,36.60,-121.89|Santa Cruz,CA,36.97,-122.03|Kettleman City,CA,36.01,-119.96|Coalinga,CA,36.14,-120.36|Lebec,CA,34.84,-118.86|Barstow,CA,34.90,-117.02|Baker,CA,35.27,-116.07|Palm Springs,CA,33.83,-116.55|Temecula,CA,33.49,-117.15|Redding,CA,40.59,-122.39|Mammoth Lakes,CA,37.65,-118.97|Bishop,CA,37.36,-118.40|South Lake Tahoe,CA,38.93,-119.98|Truckee,CA,39.33,-120.18|Yosemite Valley,CA,37.75,-119.59|Napa,CA,38.30,-122.29|Needles,CA,34.85,-114.61|Blythe,CA,33.61,-114.60|Ridgecrest,CA,35.62,-117.67|Big Sur,CA,36.27,-121.81|Joshua Tree,CA,34.13,-116.31|Primm,NV,35.61,-115.39|Tonopah,NV,38.07,-117.23|Ely,NV,39.25,-114.89|Winnemucca,NV,40.97,-117.74|Kingman,AZ,35.19,-114.05|Sedona,AZ,34.87,-111.76|Grand Canyon Village,AZ,36.05,-112.14|Quartzsite,AZ,33.66,-114.23|Page,AZ,36.91,-111.46|St. George,UT,37.10,-113.58|Cedar City,UT,37.68,-113.06|Beaver,UT,38.28,-112.64|Moab,UT,38.57,-109.55|Springdale,UT,37.19,-112.99|Grants Pass,OR,42.44,-123.33|Bend,OR,44.06,-121.31`;
+let CARS=[];
+const SOON=[['Rivian','R3X','first R3 to launch, specs not out'],['Rivian','R3','after R3X, specs not out'],['Rivian','R2 Standard (smaller battery)','late 2027']];
+const TT=[['travel','Travel trailer',6500,26,.65],['fifth','Fifth wheel',12000,33,.75],['toy','Toy hauler',9000,28,.7],['popup','Pop-up camper',2500,18,.15],['teardrop','Teardrop camper',1500,12,.12],['cargo','Enclosed cargo trailer',4000,14,.55],['utility','Open utility trailer',2000,12,.15],['dump','Dump trailer',7000,14,.1],['car','Car hauler',6000,20,.3],['boat','Boat trailer',4500,22,.25],['pwc','Jet ski trailer',2000,14,.1],['horse','Horse trailer',7000,20,.6],['equip','Equipment trailer',5000,18,.12],['other','Other trailer',4000,16,.35]];
+const TTm=Object.fromEntries(TT.map(t=>[t[0],t]));
+const NB=[['EV chargers','EV charging station'],['Gas','gas station'],['Diesel','diesel fuel'],['RV dump','RV dump station'],['Fresh water','RV potable water fill']];
+
+/* ---------- helpers ---------- */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const R2=Math.PI/180,mY=lat=>Math.log(Math.tan(Math.PI/4+lat*R2/2));
+const hav=(a1,o1,a2,o2)=>{const dl=(a2-a1)*R2,dg=(o2-o1)*R2,x=Math.sin(dl/2)**2+Math.cos(a1*R2)*Math.cos(a2*R2)*Math.sin(dg/2)**2;return 7917.6*Math.asin(Math.sqrt(x))};
+const hm=m=>{m=Math.round(m);const h=Math.floor(m/60);return h?`${h} h ${m%60} min`:`${m} min`};
+const clk=m=>{m=Math.round(m)%1440;let h=Math.floor(m/60),mi=m%60,ap=h<12?'AM':'PM';h=h%12||12;return `${h}:${String(mi).padStart(2,'0')} ${ap}`};
+const pc=x=>Math.round(x*100)+'%';
+const nearby=pl=>pl?`<span class="nb">${NB.map(([l,q])=>`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q+' near '+pl)}" target="_blank" rel="noopener">${l}</a>`).join('')}</span>`:'';
+const BOLT='<svg viewBox="0 0 16 16"><path d="M9 1 3 9h4l-1 6 6-8H8z" fill="currentColor"/></svg>';
+
+/* ---------- state ---------- */
+const DEF={plan:'free',cars:[{id:'sierra',name:'GMC Sierra EV (Max Range)',kwh:205,eff:1.95,kw:300},{id:'ev9',name:'Kia EV9 Long Range AWD',kwh:96,eff:2.5,kw:230}],sel:'sierra',
+ trailers:[{id:'tt1',name:'Our travel trailer',type:'travel',lb:6500,ft:26}],
+ trip:{leave:'08:00',trailer:'',stops:[{place:'Los Angeles, CA',soc:100},{place:'Monterey, CA',charge:true,night:true,soc:90},{place:'Los Angeles, CA',charge:true}]},
+ set:{reserve:10,low:5,buffer:20,max:80,charger:350,speed:65,weather:'mild',home:0.30,fast:0.52}};
+let S;try{S=JSON.parse(localStorage.getItem('rangeGarage.v1'))}catch(e){}
+if(!S||!S.cars||!S.trip)S=structuredClone(DEF);
+S.set={...DEF.set,...S.set};if(!Array.isArray(S.trailers))S.trailers=structuredClone(DEF.trailers);if(S.trip.trailer==null)S.trip.trailer='';if(!S.plan)S.plan='free';
+const save=()=>{try{localStorage.setItem('rangeGarage.v1',JSON.stringify(S))}catch(e){}};
+const plus=()=>S.plan==='plus',AC=()=>plus()?S.cars:S.cars.slice(0,1),AT=()=>plus()?S.trailers:S.trailers.slice(0,1);
+const car=()=>AC().find(c=>c.id===S.sel)||AC()[0];
+const trl=()=>AT().find(t=>t.id===S.trip.trailer)||null;
+function towF(){const t=trl();if(!t)return 1;const d=TTm[t.type]||TTm.other;return 1+(+t.lb||0)/1000*.04+d[4]*(.8+.2*(+t.ft||d[3])/d[3])}
+const SPD={60:.94,65:1,70:1.07,75:1.15},WX={mild:1,hot:1.08,cold:1.22,freezing:1.38};
+
+/* ---------- network ---------- */
+let LON,LAT,X,Y,ADJ,SEQ=[],NAMES=[''],PL=[],BASE=null,ready=false;
+function build(net){
+ const n=net.n.length/2;LON=new Float64Array(n);LAT=new Float64Array(n);X=new Float64Array(n);Y=new Float64Array(n);
+ for(let i=0;i<n;i++){LON[i]=net.n[2*i]/1000;LAT[i]=net.n[2*i+1]/1000;X[i]=LON[i]*R2;Y[i]=mY(LAT[i])}
+ const ni=new Map([['',0]]),nid=s=>{if(!ni.has(s)){ni.set(s,NAMES.length);NAMES.push(s)}return ni.get(s)};
+ ADJ=Array.from({length:n},()=>[]);
+ SEQ=net.s.map(([ids,name,major])=>{const k=nid(name);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  for(let j=0;j<ids.length;j++){const a=ids[j];x0=Math.min(x0,X[a]);x1=Math.max(x1,X[a]);y0=Math.min(y0,Y[a]);y1=Math.max(y1,Y[a]);
+   if(j){const b=ids[j-1],w=hav(LAT[a],LON[a],LAT[b],LON[b])*(name.startsWith('I-')?.96:major?1:1.22);ADJ[a].push(b,w,k);ADJ[b].push(a,w,k)}}
+  return{ids,name,major,i:name.startsWith('I-'),bb:[x0,x1,y0,y1]}});
+ for(const [a,b] of net.l){const w=hav(LAT[a],LON[a],LAT[b],LON[b])*1.3;ADJ[a].push(b,w,0);ADJ[b].push(a,w,0)}
+ const seen=new Set();PL=net.p.map(p=>{seen.add((p[0]+','+p[1]).toLowerCase());return{name:p[0],st:p[1],lon:p[2],lat:p[3],pop:p[4]}});
+ EXTRA.split('|').forEach(s=>{const p=s.split(',');if(!seen.has((p[0]+','+p[1]).toLowerCase()))PL.push({name:p[0],st:p[1],lat:+p[2],lon:+p[3],pop:4000})});
+ PL.forEach(p=>{p.label=p.name+', '+p.st;p.X=p.lon*R2;p.Y=mY(p.lat)});PL.sort((a,b)=>b.pop-a.pop);
+}
+function snap(lon,lat){let best=0,bd=1e9;for(let i=0;i<LON.length;i++){const d=Math.abs(LON[i]-lon)+Math.abs(LAT[i]-lat);if(d<bd){bd=d;best=i}}return best}
+class Heap{constructor(){this.k=[];this.v=[]}get size(){return this.k.length}
+ push(v,k){const K=this.k,V=this.v;let i=K.length;K.push(k);V.push(v);while(i>0){const p=(i-1)>>1;if(K[p]<=k)break;K[i]=K[p];V[i]=V[p];i=p}K[i]=k;V[i]=v}
+ pop(){const K=this.k,V=this.v,tk=K[0],tv=V[0],lk=K.pop(),lv=V.pop();const n=K.length;if(n){let i=0;while(true){let c=2*i+1;if(c>=n)break;if(c+1<n&&K[c+1]<K[c])c++;if(K[c]>=lk)break;K[i]=K[c];V[i]=V[c];i=c}K[i]=lk;V[i]=lv}return[tv,tk]}}
+const RC=new Map();
+function route(a,b){
+ const key=[a.lon,a.lat,b.lon,b.lat].join();if(RC.has(key))return RC.get(key);
+ const s=snap(a.lon,a.lat),t=snap(b.lon,b.lat),n=LON.length,dist=new Float64Array(n).fill(Infinity),prev=new Int32Array(n).fill(-1),pn=new Int32Array(n),h=new Heap();
+ dist[s]=0;h.push(s,0);
+ while(h.size){const [u,du]=h.pop();if(u===t)break;if(du>dist[u])continue;const A=ADJ[u];for(let k=0;k<A.length;k+=3){const v=A[k],nd=du+A[k+1];if(nd<dist[v]){dist[v]=nd;prev[v]=u;pn[v]=A[k+2];h.push(v,nd)}}}
+ let r=null;
+ if(isFinite(dist[t])){const ids=[],nm=[];for(let u=t;u!==-1;u=prev[u]){ids.push(u);if(u!==s)nm.push(pn[u])}ids.reverse();nm.reverse();
+  const lon=[a.lon,...ids.map(i=>LON[i]),b.lon],lat=[a.lat,...ids.map(i=>LAT[i]),b.lat],names=[0,...nm,0];
+  const cum=[0];for(let i=1;i<lon.length;i++)cum.push(cum[i-1]+hav(lat[i-1],lon[i-1],lat[i],lon[i])*(i===1||i===lon.length-1?1.25:1.03));
+  r={lon,lat,X:lon.map(v=>v*R2),Y:lat.map(mY),names,cum,miles:cum[cum.length-1]}}
+ RC.set(key,r);return r;
+}
+function pointAt(r,m){const c=r.cum;if(m<=0)return{lon:r.lon[0],lat:r.lat[0]};let lo=0,hi=c.length-1;while(hi-lo>1){const md=(lo+hi)>>1;if(c[md]<=m)lo=md;else hi=md}
+ const f=c[hi]>c[lo]?Math.min(1,(m-c[lo])/(c[hi]-c[lo])):0;return{lon:r.lon[lo]+(r.lon[hi]-r.lon[lo])*f,lat:r.lat[lo]+(r.lat[hi]-r.lat[lo])*f}}
+function nearestPlace(lon,lat,max=30){let b=null,bd=max;for(const p of PL){if(Math.abs(p.lat-lat)>.6||Math.abs(p.lon-lon)>.8)continue;const d=hav(lat,lon,p.lat,p.lon)-Math.log10(p.pop+10)*1.5;if(d<bd){bd=d;b=p}}return b?b.label:null}
+function resolve(s){if(s.lon!=null&&s.lat!=null)return true;const q=String(s.place||'').toLowerCase().trim();if(!q)return false;
+ const nm=q.split(',')[0].trim(),st=(q.split(',')[1]||'').trim();const p=PL.find(p=>p.name.toLowerCase()===nm&&(!st||p.st.toLowerCase()===st));if(p){s.lon=p.lon;s.lat=p.lat;s.place=p.label;return true}return false}
+
+/* ---------- planning ---------- */
+const curve=s=>s<.5?1:s<.8?1-(s-.5)/.3*.55:.45-(s-.8)/.2*.33;
+function chargeMin(c,a,b){let t=0;for(let s=a;s<b-1e-9;s+=.01){const st=Math.min(.01,b-s),p=Math.min(+S.set.charger,c.kw*curve(s));t+=st*c.kwh/p*60*1.08}return t}
+function legs(){const st=S.trip.stops;return st.map((s,i)=>{if(!i)return null;const a=st[i-1];const r=ready&&resolve(a)&&resolve(s)?route(a,s):null;const o=parseFloat(s.miles);return{r,D:o>0?o:r?Math.round(r.miles):null}})}
+function plan(cr,ignore,LG){
+ LG=LG||legs();const T=S.set,st=S.trip.stops,c=(1/cr.eff)*(SPD[T.speed]||1)*(WX[T.weather]||1)*towF(),B=+cr.kwh,rs=T.reserve/100;
+ const [hh,mm]=(S.trip.leave||'08:00').split(':').map(Number),leave=hh*60+(mm||0);
+ let soc=Math.min(1,(+st[0].soc||100)/100),mile=0,clock=leave,day=1,drive=0,chg=0,nFast=0,fastK=0,used=0,missing=false,err='';
+ const ev=[{t:'start',place:st[0].place,soc,clock,day,mile:0}],pts=[[0,soc]];
+ for(let i=1;i<st.length;i++){
+  const L=LG[i];let D=L.D;if(D==null){missing=true;D=0}
+  const s=st[i],last=i===st.length-1,can=!!s.charge&&!ignore,floor=(can?T.low:last?T.buffer:T.reserve)/100;
+  let pos=0,g=0;
+  while(g++<60){
+   if(soc-(D-pos)*c/B>=floor-1e-9)break;
+   if(T.max/100<=rs+.05){err='Set the fast-charge limit above the reserve.';break}
+   const d=Math.min(D-pos,Math.max(0,(soc-rs)*B/c));
+   pos+=d;soc-=d*c/B;used+=d*c;drive+=d/T.speed*60;clock+=d/T.speed*60;pts.push([mile+pos,soc]);
+   const rem=(D-pos)*c/B,to=Math.max(soc+.02,Math.min(T.max/100,rem+floor+.03)),m=chargeMin(cr,soc,to);
+   const pt=L.r?pointAt(L.r,(D?pos/D:0)*L.r.miles):null;
+   ev.push({t:'fast',mile:mile+pos,leg:pos,pt,near:pt?nearestPlace(pt.lon,pt.lat):null,from:soc,to,min:m,clock,day});
+   chg+=m+5;clock+=m+5;nFast++;fastK+=(to-soc)*B;soc=to;pts.push([mile+pos,soc,'f']);
+  }
+  const d=D-pos;soc-=d*c/B;used+=d*c;drive+=d/T.speed*60;clock+=d/T.speed*60;mile+=D;pts.push([mile,soc]);
+  ev.push({t:'arrive',place:s.place,soc,clock,day,D,last,can,night:!!s.night,miss:L.D==null,mile,floor});
+  if(!last){
+   if(can&&(+s.soc||90)/100>soc){const to=Math.min(1,(+s.soc||90)/100);ev.push({t:'plug',place:s.place,from:soc,to,mile,lon:s.lon,lat:s.lat});soc=to;pts.push([mile,soc,'o'])}
+   if(s.night){day++;clock=leave}
+  }
+ }
+ const low=Math.min(...pts.map(p=>p[1]));
+ return{ev,pts,miles:mile,drive,chg,nFast,road:drive+chg,cost:fastK*T.fast+Math.max(0,used-fastK)*T.home,low,missing,err,days:day,legs:LG};
+}
+
+/* ---------- directions ---------- */
+function steps(p){
+ const out=[];let off=0;
+ p.legs.forEach((L,i)=>{if(!i)return;
+  if(L&&L.r){const r=L.r,sc=L.D/r.miles;let cur=null;
+   for(let k=1;k<r.lon.length;k++){const nm=NAMES[r.names[k-1]]||'',seg=(r.cum[k]-r.cum[k-1])*sc;
+    if(cur&&(nm===''||nm===cur.name)){cur.mi+=seg;cur.k1=k;continue}
+    if(cur&&cur.name===''&&nm){cur.name=nm;cur.mi+=seg;cur.k1=k;continue}
+    cur={name:nm,mi:seg,start:off+r.cum[k-1]*sc,k0:k-1,k1:k,r};out.push(cur)}
+   for(let j=out.length-1;j>0;j--){const a=out[j];if(a.r===r&&a.mi<4&&out[j-1].r===r){out[j-1].mi+=a.mi;out[j-1].k1=a.k1;out.splice(j,1)}}
+  }
+  off+=L&&L.D?L.D:0});
+ out.forEach(s=>{s.name=(s.name||'').replace(/^US-BUS/,'Bus. US-').replace(/^I-BUS/,'Bus. I-');const r=s.r,dx=(r.lon[s.k1]-r.lon[s.k0])*Math.cos(r.lat[s.k0]*R2),dy=r.lat[s.k1]-r.lat[s.k0];const num=parseInt((s.name.split('-')[1]||''),10),ns=isNaN(num)?Math.abs(dy)>Math.abs(dx):num%2===1;s.dir=ns?(dy>0?'N':'S'):(dx>0?'E':'W');s.name=s.name||'local roads'});
+ return out;
+}
+const roadTag=n=>{const c=n.startsWith('I-')?'i':n.startsWith('US-')?'u':'s';return `<span class="road ${c}">${esc(n.replace('SR-','Hwy '))}</span>`};
+
+/* ---------- map ---------- */
+const cv=$('map'),ctx=cv.getContext&&cv.getContext('2d');
+let W=0,H=0,DPR=1,V={x:-98*R2,y:mY(38),z:900},raf=0,PLAN=null,PINS=[],DRV=null;
+const dark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+const req=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()})};
+function size(){DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;req()}
+const sx=x=>(x-V.x)*V.z+W/2,sy=y=>(V.y-y)*V.z+H/2;
+function insets(){const p=$('panel'),wide=innerWidth>=900;if(document.body.classList.contains('driving'))return{l:0,b:90,t:110};return wide?{l:458,b:0,t:0}:{l:0,b:p.getBoundingClientRect().height,t:0}}
+function fitB(x0,x1,y0,y1){const I=insets(),aw=Math.max(120,W-I.l-90),ah=Math.max(120,H-I.b-I.t-110);V.z=Math.min(aw/Math.max(1e-4,x1-x0),ah/Math.max(1e-4,y1-y0),60000);V.x=(x0+x1)/2-I.l/(2*V.z);V.y=(y0+y1)/2-(I.b-I.t)/(2*V.z);req()}
+function fitRoute(){const xs=[],ys=[];if(PLAN)PLAN.legs.forEach(L=>{if(L&&L.r){xs.push(...L.r.X);ys.push(...L.r.Y)}});
+ if(!xs.length)return fitB(-124.5*R2,-67*R2,mY(25),mY(49));fitB(Math.min(...xs),Math.max(...xs),Math.min(...ys),Math.max(...ys))}
+function poly(xs,ys,close){ctx.beginPath();for(let i=0;i<xs.length;i++){const a=sx(xs[i]),b=sy(ys[i]);i?ctx.lineTo(a,b):ctx.moveTo(a,b)}if(close)ctx.closePath()}
+function draw(){
+ if(!ctx)return;const dk=dark();ctx.setTransform(DPR,0,0,DPR,0,0);
+ const C=dk?{w:'#0d1620',l:'#1b222b',b:'#3a4452',r1:'#8a6d2a',r1c:'#3d3220',r2:'#4a5463',t:'#c9d3de',th:'#0d1620',rt:'#5b9bff',rc:'#0b2a66'}:{w:'#aad3f0',l:'#f4f1ea',b:'#c3b8d4',r1:'#f5c04a',r1c:'#d39a1c',r2:'#ffffff',t:'#3d4652',th:'#ffffff',rt:'#2563eb',rc:'#163d9e'};
+ ctx.fillStyle=C.w;ctx.fillRect(0,0,W,H);
+ if(BASE){ctx.fillStyle=C.l;for(const rg of BASE.L){poly(rg.x,rg.y,true);ctx.fill()}
+  ctx.strokeStyle=C.b;ctx.lineWidth=1.2;ctx.setLineDash([5,4]);for(const l of BASE.B){poly(l.x,l.y);ctx.stroke()}ctx.setLineDash([])}
+ if(!ready)return;
+ const vx0=V.x-W/2/V.z,vx1=V.x+W/2/V.z,vy0=V.y-H/2/V.z,vy1=V.y+H/2/V.z,z=V.z;
+ ctx.lineCap='round';ctx.lineJoin='round';
+ const minorOn=z>2500,w1=Math.max(1.2,Math.min(5,z/2200)),w2=Math.max(.7,Math.min(3.5,z/3600));
+ for(const pass of [0,1,2]){
+  for(const s of SEQ){const b=s.bb;if(b[1]<vx0||b[0]>vx1||b[3]<vy0||b[2]>vy1)continue;
+   if(pass===0){if(!s.i||z<1800)continue;ctx.strokeStyle=C.r1c;ctx.lineWidth=w1+2}
+   else if(pass===1){if(s.i)continue;if(!s.major&&!minorOn)continue;ctx.strokeStyle=dk?C.r2:(s.major?'#fde7a8':'#fff');ctx.lineWidth=s.major?w2+.4:w2;if(!dk&&z<2500)ctx.strokeStyle=s.major?'#f0d79a':'#e6dfd0'}
+   else{if(!s.i)continue;ctx.strokeStyle=C.r1;ctx.lineWidth=w1}
+   ctx.beginPath();const ids=s.ids;for(let j=0;j<ids.length;j++){const a=sx(X[ids[j]]),c=sy(Y[ids[j]]);j?ctx.lineTo(a,c):ctx.moveTo(a,c)}ctx.stroke()}
+ }
+ // route
+ const rw=Math.max(5,Math.min(9,z/1200));
+ if(PLAN)for(const pass of [0,1])PLAN.legs.forEach(L=>{if(!L||!L.r)return;poly(L.r.X,L.r.Y);ctx.strokeStyle=pass?C.rt:C.rc;ctx.lineWidth=pass?rw:rw+4;ctx.stroke()});
+ if(DRV&&DRV.done>0){ctx.strokeStyle=dk?'#56606e':'#9aa3ae';ctx.lineWidth=rw;drawDone()}
+ // labels
+ ctx.textAlign='center';ctx.textBaseline='middle';const occ=[];
+ const free=(x,y,w,h)=>{for(const o of occ)if(x<o[0]+o[2]&&x+w>o[0]&&y<o[1]+o[3]&&y+h>o[1])return false;occ.push([x,y,w,h]);return true};
+ PINS=[];
+ const pins=[];if(PLAN){const st=S.trip.stops;st.forEach((s,i)=>{if(s.lon==null)return;pins.push({k:'stop',i,X:s.lon*R2,Y:mY(s.lat),lab:i===0?'A':String.fromCharCode(65+i)})});
+  PLAN.ev.forEach(e=>{if(e.t==='fast'&&e.pt)pins.push({k:'fast',e,X:e.pt.lon*R2,Y:mY(e.pt.lat)})})}
+ for(const p of pins){const x=sx(p.X),y=sy(p.Y);occ.push([x-18,y-40,36,44])}
+ if(z<2600&&BASE){ctx.font='600 12px Overpass,system-ui';ctx.fillStyle=dk?'#6d7886':'#8f86a0';for(const s of BASE.S){const x=sx(s.x),y=sy(s.y);if(x<0||x>W||y<0||y>H)continue;const t=s.n.toUpperCase(),tw=ctx.measureText(t).width;if(free(x-tw/2,y-8,tw,16))ctx.fillText(t,x,y)}}
+ const minPop=z<1200?1.5e6:z<2200?4e5:z<4500?1e5:z<9000?2e4:0;let nl=0;
+ ctx.font='700 13px Overpass,system-ui';
+ for(const p of PL){if(p.pop<minPop||nl>90)continue;const x=sx(p.X),y=sy(p.Y);if(x<-40||x>W+40||y<-20||y>H+20)continue;const tw=ctx.measureText(p.name).width;
+  if(!free(x-tw/2-4,y-20,tw+8,26))continue;nl++;
+  ctx.fillStyle=C.t;ctx.beginPath();ctx.arc(x,y,2.6,0,7);ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=C.th;ctx.strokeText(p.name,x,y-11);ctx.fillText(p.name,x,y-11)}
+ // pins
+ for(const p of pins){const x=sx(p.X),y=sy(p.Y);
+  if(p.k==='stop'){const col=p.i===0?'#0f6e43':p.i===S.trip.stops.length-1?'#c8102e':'#374151';
+   ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y-20,14,Math.PI*.8,Math.PI*2.2);ctx.lineTo(x,y);ctx.closePath();ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
+   ctx.fillStyle='#fff';ctx.font='800 14px Overpass,system-ui';ctx.fillText(p.lab,x,y-20)}
+  else{ctx.fillStyle='#fff';rr(x-15,y-15,30,30,8);ctx.fill();ctx.fillStyle=C.rt;rr(x-13,y-13,26,26,7);ctx.fill();
+   ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(x+2,y-9);ctx.lineTo(x-6,y+2);ctx.lineTo(x-1,y+2);ctx.lineTo(x-2,y+9);ctx.lineTo(x+6,y-2);ctx.lineTo(x+1,y-2);ctx.closePath();ctx.fill();
+   if(z>1100){const t=Math.round(p.e.min)+' min · '+pc(p.e.from)+'→'+pc(p.e.to);ctx.font='700 12px Overpass,system-ui';const tw=ctx.measureText(t).width+12;ctx.fillStyle=dk?'#141a21':'#fff';rr(x+18,y-11,tw,22,6);ctx.fill();ctx.fillStyle=dk?'#e9eef4':'#121820';ctx.textAlign='left';ctx.fillText(t,x+24,y);ctx.textAlign='center'}}
+  PINS.push({x,y:p.k==='stop'?y-20:y,p})}
+ if(DRV&&DRV.pos){const x=sx(DRV.pos.lon*R2),y=sy(mY(DRV.pos.lat));ctx.fillStyle='rgba(37,99,235,.18)';ctx.beginPath();ctx.arc(x,y,26,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,12,0,7);ctx.fill();ctx.fillStyle='#2563eb';ctx.beginPath();ctx.arc(x,y,9,0,7);ctx.fill()}
+}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function drawDone(){let off=0;for(const L of PLAN.legs){if(!L)continue;const D=L.D||0;if(L.r&&DRV.done>off){const lim=Math.min(D,DRV.done-off)*(L.r.miles/D);ctx.beginPath();let st=false;
+  for(let i=0;i<L.r.lon.length;i++){if(L.r.cum[i]>lim){const p=pointAt(L.r,lim);ctx.lineTo(sx(p.lon*R2),sy(mY(p.lat)));break}const a=sx(L.r.X[i]),b=sy(L.r.Y[i]);st?ctx.lineTo(a,b):ctx.moveTo(a,b);st=true}ctx.stroke()}off+=D}}
+
+/* pan & zoom */
+const ptr=new Map();let moved=0,pinch=null;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;cv.classList.add('drag');if(ptr.size===2){const [a,b]=[...ptr.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),z:V.z}}if(DRV)DRV.follow=false});
+cv.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;const o=ptr.get(e.pointerId),dx=e.clientX-o.x,dy=e.clientY-o.y;ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(ptr.size===2&&pinch){const [a,b]=[...ptr.values()],d=Math.hypot(a.x-b.x,a.y-b.y);zoomAt((a.x+b.x)/2,(a.y+b.y)/2,pinch.z*d/pinch.d/V.z);moved+=9;return}
+ moved+=Math.abs(dx)+Math.abs(dy);V.x-=dx/V.z;V.y+=dy/V.z;req()});
+const up=e=>{ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;if(!ptr.size)cv.classList.remove('drag');if(moved<6&&e.type==='pointerup')tap(e.clientX,e.clientY)};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*.0018))},{passive:false});
+cv.addEventListener('dblclick',e=>zoomAt(e.clientX,e.clientY,2));
+function zoomAt(px,py,f){const z2=Math.max(300,Math.min(80000,V.z*f));const mx=V.x+(px-W/2)/V.z,my2=V.y-(py-H/2)/V.z;V.z=z2;V.x=mx-(px-W/2)/V.z;V.y=my2+(py-H/2)/V.z;req()}
+$('zin').onclick=()=>zoomAt(W/2,H/2,1.8);$('zout').onclick=()=>zoomAt(W/2,H/2,1/1.8);$('fit').onclick=fitRoute;
+function tap(x,y){const pop=$('pop');let hit=null;for(const p of PINS)if(Math.hypot(p.x-x,p.y-y)<22)hit=p;
+ if(!hit){pop.style.display='none';return}
+ const P=hit.p;let h='';
+ if(P.k==='fast'){const e=P.e;h=`<b><span class="tag">${BOLT.replace('<svg','<svg width="11" height="11"')} Fast charge</span></b><b>${e.near?'Near '+esc(e.near):'Mile '+Math.round(e.mile)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · about ${hm(e.min)} · ${clk(e.clock)}</span>${trl()?'<span class="mut">Look for a pull-through stall</span>':''}${nearby(e.near)}`}
+ else{const s=S.trip.stops[P.i],a=PLAN.ev.find(e=>e.t==='arrive'&&e.place===s.place);h=`<b>${esc(s.place)}</b><span class="mut">${P.i===0?'Start · leaving with '+(s.soc||100)+'%':(a?'Arrive '+clk(a.clock)+' · battery '+pc(a.soc):'')}${s.charge&&P.i?' · can charge here':''}</span>${nearby(s.place)}`}
+ pop.innerHTML=h;pop.style.display='block';const r=pop.getBoundingClientRect();pop.style.left=Math.max(8,Math.min(innerWidth-r.width-8,x-r.width/2))+'px';pop.style.top=Math.max(8,y-r.height-30)+'px';
+}
+
+/* ---------- panel ---------- */
+const panel=$('panel');let sheet='half';
+function setSheet(s){sheet=s;panel.style.setProperty('--sh-h',s==='peek'?'190px':s==='full'?'calc(100dvh - 70px)':'52dvh')}
+$('handle').onclick=()=>setSheet(sheet==='peek'?'half':sheet==='half'?'full':'peek');
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x===b));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.tab));if(sheet==='peek')setSheet('half')});
+
+function renderEditors(){
+ const st=S.trip.stops,n=st.length;
+ $('trip').innerHTML=st.map((s,i)=>{const first=i===0,last=i===n-1,L=i?legs()[i]:null;
+  return `<div class="st"><span class="dot">${String.fromCharCode(65+i)}</span><div>
+   <input class="pl" data-i="${i}" value="${esc(s.place||'')}" placeholder="${first?'Starting from':last?'Where to?':'Add a stop'}" autocomplete="off" aria-label="${first?'Start':last?'Destination':'Stop'}" role="combobox" aria-controls="sugg">
+   <div class="opts">${first?`<span class="soc">Leaving with<input type="number" inputmode="numeric" min="5" max="100" data-i="0" data-k="soc" value="${esc(s.soc??100)}">%</span>`:
+   `<button class="pill" data-i="${i}" data-tg="charge" aria-pressed="${!!s.charge}">${BOLT} I can charge here</button>${!last?`<button class="pill" data-i="${i}" data-tg="night" aria-pressed="${!!s.night}">Overnight</button>`:''}
+    ${s.charge&&!last?`<span class="soc">Leave with<input type="number" inputmode="numeric" min="5" max="100" data-i="${i}" data-k="soc" value="${esc(s.soc??90)}">%</span>`:''}
+    <input class="mi" type="number" inputmode="numeric" data-i="${i}" data-k="miles" value="${esc(s.miles||'')}" placeholder="${L&&L.r?Math.round(L.r.miles)+' mi':'miles'}" aria-label="Miles from previous stop">`}</div></div>
+   ${n>2&&!first?`<button class="x" data-del="${i}" aria-label="Remove stop">×</button>`:'<span></span>'}</div>`}).join('');
+ const lk=i=>!plus()&&i>0?' lock':'';
+ $('planbox').innerHTML=[['free','Free','1 car · 1 trailer'],['plus','Plus','Every car and trailer · compare']].map(([v,l,d])=>`<button data-plan="${v}" aria-pressed="${S.plan===v}"><b>${l}</b><span class="mut">${d}</span></button>`).join('');
+ $('cars').innerHTML=S.cars.map((c,i)=>`<div class="card${lk(i)}"><div class="hd"><span>${lk(i)?'Needs Plus':i===0?'Main car':'Car '+(i+1)}</span>${S.cars.length>1&&(plus()||i>0)?`<button class="x" data-rm="${c.id}" aria-label="Remove car">×</button>`:''}</div>
+  <label class="f">Name<input data-c="${c.id}" data-k="name" value="${esc(c.name)}"></label>
+  <div class="row"><label class="f">Usable kWh<input type="number" inputmode="decimal" data-c="${c.id}" data-k="kwh" value="${esc(c.kwh)}"></label><label class="f">Highway mi/kWh<input type="number" step="0.05" inputmode="decimal" data-c="${c.id}" data-k="eff" value="${esc(c.eff)}"></label></div>
+  <label class="f">Peak fast charging (kW)<input type="number" inputmode="numeric" data-c="${c.id}" data-k="kw" value="${esc(c.kw)}"></label></div>`).join('');
+ $('trls').innerHTML=S.trailers.length?S.trailers.map((t,i)=>`<div class="card${lk(i)}"><div class="hd"><span>${lk(i)?'Needs Plus':esc(TTm[t.type]?.[1]||'Trailer')}</span><button class="x" data-rmt="${t.id}" aria-label="Remove trailer">×</button></div>
+  <label class="f">Name<input data-t="${t.id}" data-k="name" value="${esc(t.name)}"></label>
+  <label class="f">Type<select data-t="${t.id}" data-k="type">${TT.map(x=>`<option value="${x[0]}" ${x[0]===t.type?'selected':''}>${x[1]}</option>`).join('')}</select></label>
+  <div class="row"><label class="f">Loaded weight (lb)<input type="number" inputmode="numeric" data-t="${t.id}" data-k="lb" value="${esc(t.lb)}"></label><label class="f">Length (ft)<input type="number" inputmode="numeric" data-t="${t.id}" data-k="ft" value="${esc(t.ft)}"></label></div></div>`).join(''):'<p class="mut">No trailers saved.</p>';
+ $('addCar').textContent=plus()||!S.cars.length?'Add':'Use this car';$('addTrl').textContent=plus()||!S.trailers.length?'Add':'Use this trailer';
+ const R=S.set,f=(k,l,ex='')=>`<label class="f">${l}<input type="number" inputmode="decimal" data-s="${k}" value="${esc(R[k])}" ${ex}></label>`,sel=(k,l,o)=>`<label class="f">${l}<select data-s="${k}">${o.map(([v,t])=>`<option value="${v}" ${String(R[k])===String(v)?'selected':''}>${t}</option>`).join('')}</select></label>`;
+ $('rules').innerHTML=`<label class="f">Leave each day at<input type="time" id="leave" value="${esc(S.trip.leave)}"></label>`+
+  sel('speed','Highway pace',[[60,'60 mph'],[65,'65 mph'],[70,'70 mph'],[75,'75 mph']])+sel('weather','Weather',[['mild','Mild'],['hot','Hot, A/C on'],['cold','Cold, about 40°F'],['freezing','Freezing']])+
+  f('reserve','Reach fast chargers with (%)')+f('low','Reach plug-in stops with (%)')+f('buffer','Reach other destinations with (%)')+f('max','Fast-charge up to (%)')+f('charger','Fast charger power (kW)')+
+  f('home','Home electricity ($/kWh)','step="0.01"')+f('fast','Fast charging ($/kWh)','step="0.01"');
+}
+
+function renderOut(refit){
+ const cr=car(),tr=trl();
+ $('carSel').innerHTML=S.cars.map(c=>`<option value="${c.id}" ${c.id===cr.id?'selected':''} ${AC().includes(c)?'':'disabled'}>${esc(c.name)}${AC().includes(c)?'':' · Plus'}</option>`).join('');
+ $('tow').innerHTML=`<option value="">No trailer</option>`+S.trailers.map(t=>{const on=AT().includes(t);return `<option value="${t.id}" ${on?'':'disabled'} ${on&&t.id===S.trip.trailer?'selected':''}>${esc(t.name)}${on?'':' · Plus'}</option>`}).join('');
+ const LG=legs(),p=plan(cr,false,LG),base=plan(cr,true,LG);PLAN=p;
+ const fin=p.ev[p.ev.length-1],sv=base.nFast-p.nFast,sm=base.road-p.road;
+ $('eta').innerHTML=p.missing?`<div class="big">${ready?'Add your stops':'Loading map…'}</div><div class="mut">Type a city for each stop, or enter the miles.</div>`:
+  `<div class="big num">Arrive ${clk(fin.clock)}${p.days>1?` <span class="mut">day ${fin.day}</span>`:''}</div>
+  <div class="sub"><span class="num">${Math.round(p.miles)} mi</span><span class="num">${hm(p.road)} on the road</span><span>${p.nFast} fast stop${p.nFast===1?'':'s'}</span><span class="num">$${Math.round(p.cost)}</span><span>arrive ${pc(fin.soc)}</span></div>
+  ${tr?`<div class="mut">Towing ${esc(tr.name)}: about ${Math.round((towF()-1)*100)}% more energy per mile</div>`:''}
+  ${p.err?`<div class="warn">${p.err}</div>`:sv>0?`<div class="save">Charging where you stay saves ${sv} fast stop${sv>1?'s':''} and ${hm(sm)}</div>`:sm>2?`<div class="save">Charging where you stay saves ${hm(sm)} of fast charging</div>`:''}`;
+ const T=S.set;
+ $('itin').innerHTML=p.missing?'':p.ev.map(e=>{const dy=p.days>1?`<span class="mut">Day ${e.day}</span>`:'';
+  if(e.t==='start')return `<li><time>${clk(e.clock)}${dy}</time><div><b>Leave ${esc(e.place)}</b><span class="mut">Battery ${pc(e.soc)}</span></div></li>`;
+  if(e.t==='fast')return `<li><time>${clk(e.clock)}${dy}</time><div><b><span class="tag">Fast charge</span>${e.near?'near '+esc(e.near):'mile '+Math.round(e.mile)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · about ${hm(e.min)}${tr?' · pull-through stall':''}</span>${nearby(e.near)}</div></li>`;
+  if(e.t==='plug')return `<li><time></time><div><b><span class="tag o">Plug in</span>${esc(e.place)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} while you're there</span></div></li>`;
+  const ok=e.soc>=e.floor-.005;
+  return `<li><time>${clk(e.clock)}${dy}</time><div><b>Arrive ${esc(e.place)}</b><span class="mut">${Math.round(e.D)} mi · battery <span class="${ok?'':'warn'}">${pc(e.soc)}</span>${e.can?' · charge here':''}${e.night&&!e.last?' · overnight':''}</span>${nearby(e.place)}</div></li>`}).join('');
+ // directions
+ const SS=p.missing?[]:steps(p),items=[];
+ SS.forEach(s=>items.push({m:s.start,h:`<li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M6 11l6-6 6 6"/></svg></span><div>${roadTag(s.name)} ${s.dir}</div><span class="num mut">${Math.round(s.mi)} mi</span></li>`}));
+ p.ev.forEach(e=>{if(e.t==='fast')items.push({m:e.mile+.01,h:`<li><span class="ic c">${BOLT}</span><div><b>Charge ${e.near?'near '+esc(e.near):''}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · ${hm(e.min)}</span></div><span class="num mut">${clk(e.clock)}</span></li>`});
+  if(e.t==='arrive')items.push({m:e.mile-1e-4,h:`<li><span class="ic a"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></span><div><b>Arrive ${esc(e.place)}</b><span class="mut">battery ${pc(e.soc)}</span></div><span class="num mut">${clk(e.clock)}</span></li>`})});
+ items.sort((a,b)=>a.m-b.m);$('steps').innerHTML=items.map(i=>i.h).join('')||'<li class="mut">Add stops to see directions.</li>';
+ PLAN.steps=SS;
+ // compare
+ if(!plus()){$('pick').innerHTML=`Compare every car you own for each trip with Plus. <button class="btn" data-plan="plus" style="margin-left:6px">Preview Plus</button>`;$('cmp').innerHTML=''}
+ else{const all=S.cars.map(c=>({c,p:plan(c,false,LG)})),ok=all.filter(a=>!a.p.err&&!a.p.missing);
+  const best=ok.slice().sort((a,b)=>a.p.road-b.p.road||a.p.cost-b.p.cost)[0],cheap=ok.slice().sort((a,b)=>a.p.cost-b.p.cost)[0];
+  $('pick').textContent=!best?'Add your stops to compare.':S.cars.length<2?'Add another car in Garage to compare.':`Take the ${best.c.name}${best.p.nFast?` (${best.p.nFast} fast stop${best.p.nFast>1?'s':''})`:', no fast stops'}${cheap&&cheap!==best?`. The ${cheap.c.name} is about $${Math.round(best.p.cost-cheap.p.cost)} cheaper.`:'.'}`;
+  $('cmp').innerHTML=`<thead><tr><th>Car</th><th class="n">Time</th><th class="n">Stops</th><th class="n">Cost</th><th class="n">Lowest</th></tr></thead><tbody>`+all.map(({c,p})=>`<tr class="${best&&c===best.c?'best':''}"><td>${esc(c.name)}</td><td class="n num">${hm(p.road)}</td><td class="n num">${p.nFast}</td><td class="n num">$${Math.round(p.cost)}</td><td class="n num">${pc(p.low)}</td></tr>`).join('')+'</tbody>'}
+ drawChart();save();if(refit)fitRoute();else req();
+}
+
+const svg=$('chart');
+function drawChart(){const p=PLAN;if(!p)return;const W2=svg.clientWidth,H2=svg.clientHeight;if(!W2||!H2)return;
+ const L=36,Rr=8,Tp=10,Bt=22,iw=W2-L-Rr,ih=H2-Tp-Bt,M=Math.max(1,p.miles),x=m=>L+m/M*iw,y=s=>Tp+(1-Math.max(0,s))*ih;let o='';
+ for(const g of [0,.5,1])o+=`<line x1="${L}" x2="${W2-Rr}" y1="${y(g)}" y2="${y(g)}" stroke="var(--line)"/><text x="${L-6}" y="${y(g)+4}" fill="var(--mut)" font-size="12" text-anchor="end">${g*100}%</text>`;
+ if(p.missing){svg.innerHTML=o;return}
+ const d=p.pts.map((q,i)=>(i?'L':'M')+x(q[0]).toFixed(1)+' '+y(q[1]).toFixed(1)).join('');
+ o+=`<path d="${d} L${x(p.miles)} ${y(0)} L${L} ${y(0)}Z" fill="rgba(37,99,235,.12)"/><path d="${d}" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round"/>`;
+ o+=`<line x1="${L}" x2="${W2-Rr}" y1="${y(S.set.reserve/100)}" y2="${y(S.set.reserve/100)}" stroke="#c8102e" stroke-dasharray="4 4" opacity=".6"/>`;
+ p.pts.forEach(q=>{if(q[2])o+=`<circle cx="${x(q[0])}" cy="${y(q[1])}" r="4.5" fill="${q[2]==='f'?'#2563eb':'#0f6e43'}" stroke="var(--bg)" stroke-width="2"/>`});
+ o+=`<text x="${L}" y="${H2-5}" fill="var(--mut)" font-size="12">0 mi</text><text x="${W2-Rr}" y="${H2-5}" fill="var(--mut)" font-size="12" text-anchor="end">${Math.round(p.miles)} mi</text>`;
+ svg.innerHTML=o}
+const cro=new ResizeObserver(drawChart);cro.observe(svg);
+
+/* autocomplete */
+const sug=$('sugg');let sIdx=-1,sFor=null,sList=[];
+function search(q){q=q.toLowerCase().trim();if(!q)return[];const a=[],b=[];for(const p of PL){const n=p.label.toLowerCase();if(n.startsWith(q))a.push(p);else if(n.includes(q))b.push(p);if(a.length>=8)break}return a.concat(b).slice(0,8)}
+function showSug(inp){sFor=inp;sList=search(inp.value);sIdx=-1;if(!sList.length){sug.style.display='none';return}
+ sug.innerHTML=sList.map((p,i)=>`<li role="option" data-k="${i}" aria-selected="false"><span>${esc(p.name)}</span><span class="mut">${esc(p.st)}</span></li>`).join('');
+ const box=$('p-trip').getBoundingClientRect(),r=inp.getBoundingClientRect();sug.style.left=(r.left-box.left)+'px';sug.style.top=(r.bottom-box.top+4)+'px';sug.style.width=r.width+'px';sug.style.display='block'}
+function pickSug(i){const p=sList[i];if(!p||!sFor)return;const s=S.trip.stops[+sFor.dataset.i];s.place=p.label;s.lon=p.lon;s.lat=p.lat;s.miles='';sug.style.display='none';sFor=null;renderEditors();renderOut(true)}
+sug.addEventListener('pointerdown',e=>{const li=e.target.closest('li');if(li){e.preventDefault();pickSug(+li.dataset.k)}});
+
+/* events */
+document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;
+ if(t.classList.contains('pl')){const s=S.trip.stops[+t.dataset.i];s.place=t.value;delete s.lon;delete s.lat;showSug(t);return}
+ if(t.dataset.i!=null){S.trip.stops[+t.dataset.i][k]=t.value}
+ else if(t.dataset.c){const c=S.cars.find(x=>x.id===t.dataset.c);c[k]=k==='name'?t.value:(parseFloat(t.value)||c[k])}
+ else if(t.dataset.t){const x=S.trailers.find(q=>q.id===t.dataset.t);if(k==='name')x.name=t.value;else if(k==='type'){x.type=t.value;x.lb=TTm[t.value][2];x.ft=TTm[t.value][3];renderEditors()}else x[k]=parseFloat(t.value)||x[k]}
+ else if(t.id==='tow')S.trip.trailer=t.value;
+ else if(t.id==='carSel')S.sel=t.value;
+ else if(t.id==='mk'||t.id==='md'){fillPick(t.id);return}else if(t.id==='vr'||t.id==='ttype')return;
+ else if(t.dataset.s)S.set[t.dataset.s]=t.dataset.s==='weather'?t.value:(parseFloat(t.value)||S.set[t.dataset.s]);
+ else if(t.id==='leave')S.trip.leave=t.value||'08:00';
+ else return;
+ renderOut(t.dataset.k==='miles'?false:false)});
+document.addEventListener('keydown',e=>{if(!sFor||sug.style.display!=='block')return;
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sIdx=(sIdx+(e.key==='ArrowDown'?1:-1)+sList.length)%sList.length;[...sug.children].forEach((li,i)=>li.setAttribute('aria-selected',i===sIdx))}
+ else if(e.key==='Enter'){e.preventDefault();pickSug(sIdx<0?0:sIdx)}else if(e.key==='Escape')sug.style.display='none'});
+document.addEventListener('focusin',e=>{if(e.target.classList?.contains('pl')&&innerWidth<900&&sheet!=='full')setSheet('full')});
+document.addEventListener('focusout',e=>{if(e.target.classList?.contains('pl'))setTimeout(()=>{if(document.activeElement!==e.target){sug.style.display='none';const s=S.trip.stops[+e.target.dataset.i];if(s&&s.lon==null&&resolve(s)){renderEditors();renderOut(true)}}},150)});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const st=S.trip.stops;let refit=false;
+ if(b.dataset.tg){const s=st[+b.dataset.i];s[b.dataset.tg]=!s[b.dataset.tg];if(b.dataset.tg==='charge'&&s.charge&&s.soc==null)s.soc=90}
+ else if(b.dataset.del){st.splice(+b.dataset.del,1);refit=true}
+ else if(b.dataset.plan){S.plan=b.dataset.plan;if(!plus()){S.sel=S.cars[0]?.id;if(S.trip.trailer&&S.trip.trailer!==S.trailers[0]?.id)S.trip.trailer=''}}
+ else if(b.dataset.rm){S.cars=S.cars.filter(c=>c.id!==b.dataset.rm);if(S.sel===b.dataset.rm)S.sel=S.cars[0].id}
+ else if(b.dataset.rmt){S.trailers=S.trailers.filter(t=>t.id!==b.dataset.rmt);if(S.trip.trailer===b.dataset.rmt)S.trip.trailer=''}
+ else if(b.id==='addStop')st.splice(st.length-1,0,{place:''});
+ else if(b.id==='round'){const a=st[0];st.push({place:a.place,lon:a.lon,lat:a.lat,charge:true});refit=true}
+ else if(b.id==='addTrl'){const d=TTm[$('ttype').value]||TTm.other,id=uid(),t={id,name:d[1],type:d[0],lb:d[2],ft:d[3]};if(plus()||!S.trailers.length)S.trailers.push(t);else S.trailers[0]=t;S.trip.trailer=id}
+ else if(b.id==='addCar'){const v=$('vr').value,id=uid();let c;if($('mk').value==='custom')c={id,name:'My EV',kwh:80,eff:3,kw:200};else{const m=CARS[+v];if(!m)return;c={id,name:`${m[0]} ${m[3]} (${m[2]})`,kwh:m[6],eff:m[7],kw:m[8],epa:m[5]}}if(plus()||!S.cars.length)S.cars.push(c);else S.cars[0]=c;S.sel=id}
+ else if(b.id==='go'){startDrive();return}
+ else return;
+ renderEditors();renderOut(refit)});
+
+/* ---------- drive preview ---------- */
+let last=0;
+function startDrive(){if(!PLAN||PLAN.missing)return;document.body.classList.add('driving');$('pop').style.display='none';DRV={done:0,run:true,spd:1,follow:true,hold:0,pos:null,fi:0};V.z=Math.max(V.z,9000);last=performance.now();requestAnimationFrame(tick)}
+function stopDrive(){DRV=null;document.body.classList.remove('driving');$('nextc').style.display='none';fitRoute()}
+$('exit').onclick=stopDrive;$('pause').onclick=()=>{if(!DRV)return;DRV.run=!DRV.run;$('pause').textContent=DRV.run?'Pause':'Resume';last=performance.now();if(DRV.run)requestAnimationFrame(tick)};
+$('spd').onclick=()=>{if(!DRV)return;DRV.spd=DRV.spd===1?4:DRV.spd===4?12:1;$('spd').textContent=DRV.spd+'×'};
+function posAt(m){let off=0;for(const L of PLAN.legs){if(!L)continue;const D=L.D||0;if(m<=off+D||L===PLAN.legs[PLAN.legs.length-1]){return L.r?pointAt(L.r,Math.min(D,m-off)*(L.r.miles/(D||1))):null}off+=D}return null}
+function socAt(m){const P=PLAN.pts;let v=P[0][1];for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];if(b[0]<=m){v=b[1];continue}if(a[0]<=m&&b[0]>m&&!b[2]){v=a[1]+(b[1]-a[1])*(m-a[0])/(b[0]-a[0]);break}if(a[0]>m)break}return v}
+function tick(t){if(!DRV)return;const dt=Math.min(.1,(t-last)/1000);last=t;
+ if(DRV.run){if(DRV.hold>0)DRV.hold-=dt;else{const prev=DRV.done;DRV.done=Math.min(PLAN.miles,DRV.done+dt*DRV.spd*6);
+   const f=PLAN.ev.find(e=>(e.t==='fast'||e.t==='arrive')&&e.mile>prev+1e-6&&e.mile<=DRV.done+1e-6);if(f&&f.mile<PLAN.miles-.01){DRV.done=f.mile+.001;DRV.hold=2.2;DRV.msg=f.t==='fast'?`Charging ${pc(f.from)} → ${pc(f.to)} · ${hm(f.min)}`:`Arrived ${f.place}`}}}
+ const m=DRV.done;DRV.pos=posAt(m);if(DRV.follow&&DRV.pos){V.x=DRV.pos.lon*R2;V.y=mY(DRV.pos.lat)-40/V.z}
+ const st=(PLAN.steps||[]).filter(s=>s.start<=m+.01).pop(),nx=(PLAN.steps||[]).find(s=>s.start>m+.01);
+ if(DRV.hold>0){$('bRoad').textContent=DRV.msg;$('bDist').textContent='Preview resumes shortly'}
+ else if(st){$('bRoad').textContent=st.name.replace('SR-','Hwy ')+' '+st.dir;const left=st.start+st.mi-m;$('bDist').textContent=nx?`${Math.max(0,left).toFixed(left<10?1:0)} mi, then ${nx.name.replace('SR-','Hwy ')} ${nx.dir}`:`${Math.max(0,PLAN.miles-m).toFixed(0)} mi to destination`}
+ const soc=socAt(m),nc=PLAN.ev.find(e=>e.t==='fast'&&e.mile>m+.01),fin=PLAN.ev[PLAN.ev.length-1];
+ $('nextc').style.display=nc?'block':'none';if(nc)$('nextc').innerHTML=`<span class="tag">Next charge</span>${nc.near?esc(nc.near.split(',')[0]):'mile '+Math.round(nc.mile)} in ${Math.round(nc.mile-m)} mi · arrive ${pc(nc.from)}`;
+ $('dEta').innerHTML=`<span class="num">${clk(fin.clock)}</span> <span class="batt" style="--p:${Math.max(0,soc).toFixed(2)};--g:${soc<.15?'#c8102e':'#16a34a'}"><i></i>${pc(soc)}</span>`;
+ $('dSub').textContent=`${Math.max(0,PLAN.miles-m).toFixed(0)} mi left · arrive with ${pc(fin.soc)}`;
+ if(m>=PLAN.miles-.01){$('bRoad').textContent='You have arrived';$('bDist').textContent=fin.place;DRV.run=false;$('pause').textContent='Resume'}
+ draw();if(DRV&&DRV.run)requestAnimationFrame(tick)}
+
+/* ---------- boot ---------- */
+$('ttype').innerHTML=TT.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('');
+function fillPick(from){
+ if(!CARS.length){$('mk').innerHTML='<option>Loading models…</option>';return}
+ if(!from){const mks=[...new Set(CARS.map(c=>c[0]))].sort();$('mk').innerHTML=mks.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('')+'<option value="custom">Other (enter specs)</option>';
+  const pre=$('mk').querySelector('option[value="Rivian"]');if(pre)$('mk').value='Rivian';
+  $('mcount').textContent=`${CARS.length} versions of ${new Set(CARS.map(c=>c[0]+c[1])).size} models from ${mks.length} brands, model years 2025 to 2027.`}
+ const mk=$('mk').value;
+ if(from!=='md'){if(mk==='custom'){$('md').innerHTML='<option>Enter specs after adding</option>';$('vr').innerHTML='<option>—</option>';return}
+  $('md').innerHTML=[...new Set(CARS.filter(c=>c[0]===mk).map(c=>c[1]))].sort().map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join('')}
+ const md=$('md').value;
+ $('vr').innerHTML=CARS.map((c,i)=>c[0]===mk&&c[1]===md?`<option value="${i}">${c[2]} ${esc(c[3])}${c[3].includes(c[4])?'':' · '+c[4]} · ${c[5]} mi</option>`:'').join('');
+}
+fillPick();
+addEventListener('resize',()=>{size();drawChart()});
+new MutationObserver(()=>{req();drawChart()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',req);
+setSheet('half');size();renderEditors();renderOut();
+async function get(url,prog){const r=await fetch(url);if(!r.ok)throw new Error(url);if(!r.body)return r.json();const rd=r.body.getReader(),ch=[];let n=0;for(;;){const {done,value}=await rd.read();if(done)break;ch.push(value);n+=value.length;prog(n)}const b=new Uint8Array(n);let o=0;for(const c of ch){b.set(c,o);o+=c.length}return JSON.parse(new TextDecoder().decode(b))}
+let got=[0,0];const pr=()=>{$('lp').textContent=`Loading highway map… ${((got[0]+got[1])/1048576).toFixed(1)} MB`};
+get('cars.json',()=>{}).then(c=>{CARS=c;fillPick()}).catch(()=>{$('mk').innerHTML='<option>Models could not load</option>'});
+Promise.all([get('base.json',n=>{got[0]=n;pr()}),get('net.json',n=>{got[1]=n;pr()})]).then(([b,net])=>{
+ BASE={L:b.l.map(rg=>({x:rg.map(p=>p[0]/1000*R2),y:rg.map(p=>mY(p[1]/1000))})),B:b.b.map(l=>({x:l.map(p=>p[0]/1000*R2),y:l.map(p=>mY(p[1]/1000))})),S:b.s.map(s=>({n:s[0],x:s[1]/1000*R2,y:mY(s[2]/1000)}))};
+ build(net);ready=true;S.trip.stops.forEach(resolve);renderEditors();renderOut(true);
+ const ld=$('load');ld.style.opacity=0;setTimeout(()=>ld.remove(),350);
+}).catch(err=>{$('lp').textContent='The map could not load. Reload to try again.'});
+}
+</script>
+</body>
+</html>
