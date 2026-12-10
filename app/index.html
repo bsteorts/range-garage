@@ -110,9 +110,9 @@ h2{font-size:18px;font-weight:800;margin:20px 0 8px;line-height:1.2}
 <button id="showP" aria-label="Show planner"><svg width="22" height="22" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2563eb"/><path d="M18 5 9 18h6l-2 9 10-14h-6z" fill="#fff"/></svg><span id="showPt">Show planner</span></button>
 <div id="carM" role="dialog" aria-label="Choose your car"><div class="box">
   <h3 id="cTitle">Choose your car</h3>
-  <div class="row"><label class="f">Year<select id="cy"></select></label><label class="f">Make<select id="mk"></select></label></div>
+  <label class="f">Make<select id="mk"></select></label>
   <label class="f">Model<select id="md"></select></label>
-  <label class="f">Trim and battery<select id="vr"></select></label>
+  <label class="f">Trim<select id="vr"></select></label>
   <div class="spec" id="cspec" hidden></div>
   <span class="mut" id="cnote" hidden></span>
   <div class="macts"><button class="btn pri" id="cUse">Use this car</button><button class="btn" id="cAdd">Add as another car</button><button class="btn" id="cX">Cancel</button></div>
@@ -625,7 +625,7 @@ document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;
  else if(t.dataset.t){const x=S.trailers.find(q=>q.id===t.dataset.t);if(k==='nick')x.nick=t.value;else if(k==='type'){x.type=t.value;x.name=TTm[t.value][1];x.lb=TTm[t.value][2];x.ft=TTm[t.value][3];x.ht=TTm[t.value][5];renderEditors()}else x[k]=parseFloat(t.value)||x[k]}
  else if(t.id==='tow')S.trip.trailer=t.value;
  else if(t.id==='carSel')S.sel=t.value;
- else if(t.id==='mk'||t.id==='md'||t.id==='cy'){fillPick(t.id);return}else if(t.id==='vr'){showSpec();return}else if(t.id==='ttype')return;
+ else if(t.id==='mk'||t.id==='md'){fillPick(t.id);return}else if(t.id==='vr'){showSpec();return}else if(t.id==='ttype')return;
  else if(t.dataset.s)S.set[t.dataset.s]=t.dataset.s==='weather'?t.value:(isNaN(parseFloat(t.value))?S.set[t.dataset.s]:parseFloat(t.value));
  else if(t.id==='leave')S.trip.leave=t.value||'08:00';
  else if(t.id==='depWhen'){const d=S.trip.dep||{when:'now',time:'08:00'};if(t.value!=='now'&&d.when==='now'){if(t.value==='0'){const n=new Date(),q=Math.ceil((n.getHours()*60+n.getMinutes()+1)/15)*15%1440;d.time=String(Math.floor(q/60)).padStart(2,'0')+':'+String(q%60).padStart(2,'0')}else d.time=d.time||'08:00'}d.when=t.value==='now'?'now':+t.value;S.trip.dep=d;renderEditors()}
@@ -719,19 +719,17 @@ setReports(LOCALREP.map(x=>({...x,mine:true})));
 /* ---------- boot ---------- */
 $('ttype').innerHTML=TT.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('');
 let PRE={},carMode='replace';
-function trimLabel(c){return c[13]+' · '+(c[9]?c[9]+' kWh':'about '+Math.round(c[6])+' kWh')}
+function trimLabel(c){return c[2]+' '+c[13]+' · '+(c[9]?c[9]+' kWh':'about '+Math.round(c[6])+' kWh')}
 function fillPick(from){
  if(!CARS.length){$('mk').innerHTML='<option>Loading models…</option>';return}
- if(!from){const ys=[...new Set(CARS.map(c=>c[2]))].sort((a,b)=>b-a);$('cy').innerHTML=ys.map(y=>`<option value="${y}">${y}</option>`).join('');$('cy').value=String(ys.includes(PRE.y)?PRE.y:2026);
-  $('mcount').textContent=`${CARS.length} EPA-rated versions of ${new Set(CARS.map(c=>c[0]+c[1])).size} models from ${new Set(CARS.map(c=>c[0])).size} brands.`}
- const y=+$('cy').value;
- if(!from||from==='cy'){const mks=[...new Set(CARS.filter(c=>c[2]===y).map(c=>c[0]))].sort(),cur=from?$('mk').value:PRE.mk;$('mk').innerHTML=mks.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('')+'<option value="custom">Not listed (enter my own)</option>';if(mks.includes(cur))$('mk').value=cur}
+ if(!from){$('mcount').textContent=`${new Set(CARS.map(c=>c[0])).size} brands, ${new Set(CARS.map(c=>c[0]+c[1])).size} models, ${CARS.length} trims, model years 2024 to 2027.`;
+  const mks=[...new Set(CARS.map(c=>c[0]))].sort();$('mk').innerHTML=mks.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('')+'<option value="custom">Not listed (enter my own)</option>';if(mks.includes(PRE.mk))$('mk').value=PRE.mk}
  const mk=$('mk').value;
  if(mk==='custom'){$('md').innerHTML='<option>—</option>';$('vr').innerHTML='<option>—</option>';showSpec();return}
- if(from!=='md'){const mds=[...new Set(CARS.filter(c=>c[2]===y&&c[0]===mk).map(c=>c[1]))].sort(),cur=from?$('md').value:PRE.md;$('md').innerHTML=mds.map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join('');if(mds.includes(cur))$('md').value=cur}
- const md=$('md').value;
- $('vr').innerHTML=CARS.map((c,i)=>c[2]===y&&c[0]===mk&&c[1]===md?`<option value="${i}">${esc(trimLabel(c))}</option>`:'').join('');
- if(!from&&PRE.trim){const k=CARS.findIndex(c=>c[2]===y&&c[0]===mk&&c[1]===md&&c[3]===PRE.trim&&(!PRE.tl||c[13]===PRE.tl));if(k>=0)$('vr').value=String(k)}
+ if(from!=='md'){const mds=[...new Set(CARS.filter(c=>c[0]===mk).map(c=>c[1]))].sort();$('md').innerHTML=mds.map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join('');if(!from&&mds.includes(PRE.md))$('md').value=PRE.md}
+ const md=$('md').value,idx=CARS.map((c,i)=>i).filter(i=>CARS[i][0]===mk&&CARS[i][1]===md).sort((a,b)=>CARS[b][2]-CARS[a][2]||CARS[a][13].localeCompare(CARS[b][13]));
+ $('vr').innerHTML=idx.map(i=>`<option value="${i}">${esc(trimLabel(CARS[i]))}</option>`).join('');
+ if(!from&&PRE.trim){const k=idx.find(i=>CARS[i][2]===PRE.y&&CARS[i][3]===PRE.trim&&(!PRE.tl||CARS[i][13]===PRE.tl));if(k!=null)$('vr').value=String(k)}
  showSpec()}
 function showSpec(){const m=CARS[+$('vr').value];
  if($('mk').value==='custom'||!m){$('cspec').innerHTML='';$('cnote').textContent='Adds a car with typical numbers you can change in Garage under "Adjust numbers".';return}
