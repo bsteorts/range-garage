@@ -39,7 +39,7 @@ Then open http://localhost:8000. Opening the file directly won't work, because t
 | `app/index.html` | The whole app: UI, map renderer (canvas), router, trip planner, drive preview |
 | `app/net.json` | US highway graph: nodes, road sequences with names, connector links, ~680 places |
 | `app/base.json` | US land outline, state borders and state label points |
-| `app/chargers.json` | DC fast chargers from `fetch_chargers.py` (not in the repo yet: needs developer.nlr.gov) |
+| `app/chargers.json` | 19,045 public DC fast charging stations in the US and Canada (DOE data, Dec 10, 2026) from `fetch_chargers.py`, with max kW per plug type |
 | `app/poi.json` | RV dump, water, diesel and low clearances from `fetch_osm.py` (not in the repo yet: the Overpass server is down) |
 | `app/cars.json` | EV catalog from EPA: `[make, model, year, trim, drive, EPA range mi, usable kWh, mi/kWh at 65 mph*, peak kW, published battery kWh or null, estimated flag, trim name, official 10–80% minutes or 0]` |
 | `data-tools/fetch_chargers.py` | Builds `chargers.json` from the DOE station API (developer.nlr.gov) |
@@ -64,14 +64,14 @@ Speed limits are typical values: each state's usual interstate limit, capped at 
 ## Estimated numbers
 
 These are estimates, not official figures, and the app labels them:
-- A station's max kW when the DOE record lists no power: the network's typical figure (250 Tesla, 350 Electrify America, 150 others), shown as "about … (estimate)"
+- A station's max kW when the DOE data lists no power (52 of 19,045 stations in the Dec 10, 2026 data): the network's typical figure (250 Tesla, 350 Electrify America, 150 others), shown as "about … (estimate)"
 - A car's charge port when you haven't set it: guessed from the make (Tesla → NACS, Nissan Leaf before 2026 → CHAdeMO, everything else → CCS), shown as "guessed"
 - The detour to a station: 2 × its distance from the highway line at about 40 mph
 - Without `chargers.json`: charge stops are evenly spaced estimated spots, not stations
 - A trailer's height until you set it: a typical figure for its type (for example 11 ft for a travel trailer), labeled "typical for this type, set yours"
 - The bridge check adds a 6 in safety margin to the trailer height. Clearances are posted heights from OpenStreetMap, which is incomplete: a bridge with no recorded height is not known to be safe
 
-Not available from any source the app uses: live charger availability ("4/6 free"). The DOE data has no live status.
+Not available from any source the app uses: live charger availability ("4/6 free") and pull-through stalls. The DOE downloads have neither, so every station shows pull-through "unknown".
 
 ## Rebuild the data
 
@@ -84,6 +84,9 @@ python3 data-tools/build_graph.py ne_10m_roads.geojson places_na.json app/net.js
 
 # DC fast chargers (DOE Alternative Fuels Data Center API; DEMO_KEY works for one pull)
 NLR_API_KEY=DEMO_KEY python3 data-tools/fetch_chargers.py
+# or from the two CSVs at afdc.energy.gov/data_download (Alternative fuel stations, Current, Electric,
+# Public, Available): the stations file and the "EV charging units" file, which has kW per plug
+python3 data-tools/fetch_chargers.py --file alt_fuel_stations.csv --units alt_fuel_stations_ev_charging_units.csv
 
 # RV dump, water, diesel, low clearances (OpenStreetMap)
 OVERPASS_URL=https://overpass.kumi.systems/api/interpreter python3 data-tools/fetch_osm.py
@@ -99,7 +102,6 @@ cd data-tools && npm i us-atlas@3.0.1 world-atlas@2.0.2 topojson-client@3.1.0 &&
 
 ## Next steps
 
-- Run `fetch_chargers.py` to ship real station data (app support is done; see NEXT_STEPS.md)
 - Run `fetch_osm.py` (or the Geofabrik fallback) to ship RV, diesel and clearance data (app support is done; see NEXT_STEPS.md)
 - Phone app with live GPS navigation and a street-level map
 - Gas, hybrid and diesel vehicles (planned for March)

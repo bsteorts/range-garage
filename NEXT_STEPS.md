@@ -6,13 +6,13 @@ Run `python3 data-tools/fetch_chargers.py` to write `app/chargers.json`: every p
 in the US and Canada with network, plug types (CCS / NACS / CHAdeMO), max kW, number of fast ports,
 and max vehicle class (medium/heavy duty = larger vehicles and trailers likely fit).
 
-**Status (Dec 9, 2026): app side done on branch `real-chargers`; data not fetched yet.**
-developer.nlr.gov is still refused by the session's network proxy, even after it was added to the
-allowed domains (the change probably applies only to new sessions). Next session: run the script,
-check the printed counts (stations, estimated kW, pull-through known), commit `app/chargers.json`,
-and publish it with the app.
+**Status (Dec 10, 2026): done.** `app/chargers.json` (branch `charger-data`) holds 19,045 public DC fast
+stations in the US and Canada, built from the two AFDC Data Download CSVs (stations + EV charging units).
+Max kW comes from the units file per plug type (CCS / NACS / CHAdeMO); 52 stations had no power listed and
+use the network's typical figure (labeled "estimate"). developer.nlr.gov was blocked in that session, so
+the API path wasn't used; it produces the same file. Refresh monthly with the same two downloads.
 
-Done in the app (turns on automatically when `app/chargers.json` exists):
+Done in the app:
 - Charger icons with the fast-charger count, network color, faded when the plug doesn't fit; dots when zoomed out.
 - Tap for network, plug types, max kW (marked "estimate" when the record has none), charger count,
   pull-through icon (yes / no / unknown) and medium/heavy-duty vehicle class.
@@ -23,7 +23,8 @@ Done in the app (turns on automatically when `app/chargers.json` exists):
 Still open:
 - Live availability ("4/6") is not in the DOE data. A live feed is needed (per-network OCPI feeds,
   which NEVI-funded stations must publish, or a commercial API).
-- Pull-through: the DOE record may not carry it for most stations; those show "unknown".
+- Pull-through: neither DOE download has a pull-through field, so all stations show "unknown". Needs another
+  source (NEVI-funded stations must publish it in their network's API).
 - Tesla Superchargers open to other brands aren't separated from Tesla-only sites in the DOE data.
 
 ## 2. RV + towing data (needs an Overpass server or download.geofabrik.de)

@@ -408,6 +408,10 @@ const PLUGS=[['CCS',1],['NACS',2],['CHAdeMO',4]];
 const plugNames=m=>PLUGS.filter(p=>m&p[1]).map(p=>p[0]);
 function guessPlug(c){const mk=(c.make||'').toLowerCase(),md=(c.base||c.name||'').toLowerCase(),y=+c.year||0;if(mk==='tesla')return 'NACS';if(mk==='nissan'&&md.includes('leaf')&&y&&y<2026)return 'CHAdeMO';return 'CCS'}
 const carPlug=c=>c.plug||guessPlug(c);
+/* best kW at a station for the plugs this car can use (per-plug kW from the charging-units data, else the station max) */
+function fitKw(s,fm){const k=s[12];if(!Array.isArray(k))return s[2]||50;let b=0;if(fm&1)b=Math.max(b,k[0]||0);if(fm&2)b=Math.max(b,k[1]||0);if(fm&4)b=Math.max(b,k[2]||0);return b||s[2]||50}
+const kwLine=s=>{const k=s[12];if(!Array.isArray(k))return s[10]?'about '+s[2]+' kW <span class="mut" style="display:inline">(estimate, not listed)</span>':s[2]+' kW';
+ const parts=[['CCS',0,1],['NACS',1,2],['CHAdeMO',2,4]].filter(([n,i,b])=>s[5]&b).map(([n,i])=>n+' '+(k[i]?k[i]+' kW':'kW not listed'));return parts.join(' · ')||s[2]+' kW'};
 function fitMask(c){const p=carPlug(c),ad=!!+S.set.adapter;return p==='NACS'?2|(ad?1:0):p==='CHAdeMO'?4:1|(ad?2:0)}
 const cellK=(lon,lat)=>Math.floor(lon*4)+','+Math.floor(lat*4);
 function gridOf(list){const g=new Map();list.forEach((s,i)=>{const k=cellK(s[0],s[1]);let a=g.get(k);if(!a)g.set(k,a=[]);a.push(i)});return g}
@@ -423,7 +427,7 @@ function nearRoute(r,list,grid,maxOff){const out=new Map(),pad=maxOff/45;
 /* charging candidates for one leg: real stations within 1.5 mi of the route that fit the car's plug, best one per 3 mi */
 function legCands(r,D,cr){if(!CH||cr.dc===false||!r)return null;if(r._chv!==CHV){r._ch=nearRoute(r,CH,CHG,1.5);r._chv=CHV}
  const fm=fitMask(cr),bk=new Map();
- for(const [j,o] of r._ch){const s=CH[j];if(!(s[5]&fm))continue;const pos=Math.min(D,o.m/r.miles*D),b=Math.floor(pos/3),c={pos,j,off:o.off,kw:s[2]||50,det:Math.round(o.off*2*1.5)};const q=bk.get(b);
+ for(const [j,o] of r._ch){const s=CH[j];if(!(s[5]&fm))continue;const pos=Math.min(D,o.m/r.miles*D),b=Math.floor(pos/3),c={pos,j,off:o.off,kw:fitKw(s,fm),det:Math.round(o.off*2*1.5)};const q=bk.get(b);
   if(!q||c.kw>q.kw||(c.kw===q.kw&&(s[3]>CH[q.j][3]||(s[3]===CH[q.j][3]&&c.off<q.off))))bk.set(b,c)}
  return [...bk.values()].sort((a,b)=>a.pos-b.pos)}
 const NETC=[['tesla','#c8102e'],['electrify','#0b8f6a'],['evgo','#1d4ed8'],['chargepoint','#ea580c'],['ionna','#7c3aed'],['rivian','#ca8a04'],['flo','#0e7490'],['blink','#2563eb'],['mercedes','#334155'],['circle k','#dc2626'],['bp pulse','#16a34a'],['shell','#d97706'],['non-networked','#6b7280']];
@@ -435,7 +439,7 @@ function chHTML(j,extra){const s=CH[j],cr=car(),fm=fitMask(cr),fits=!!(s[5]&fm),
  return `<b>${esc(s[7])}</b><span class="mut">${esc(s[8])}</span><div class="chd">
   <span>Network</span><b style="color:${netCol(s[4])}">${esc(CHN[s[4]]||'Unknown')}</b>
   <span>Plug type</span><b>${plugNames(s[5]).map(p=>`<span class="plug${PLUGS.find(x=>x[0]===p)[1]&fm?' fit':''}">${p}</span>`).join('')}</b>
-  <span>Max power</span><b>${s[10]?'about '+s[2]+' kW <span class="mut" style="display:inline">(estimate, not listed)</span>':s[2]+' kW'}</b>
+  <span>Max power</span><b>${kwLine(s)}</b>
   <span>Fast chargers</span><b>${s[3]||'not listed'}</b>
   <span>Pull-through</span><b>${ptBadge(pt)}</b>${s[6]?`<span>Larger vehicles</span><b>${s[6]===2?'Heavy-duty':'Medium-duty'} vehicles fit</b>`:''}</div>
   <span class="mut">${fits?'Fits':'Doesn’t fit'} your car’s ${carPlug(cr)} plug${+S.set.adapter?' (with adapter)':''}. Live availability isn’t in this data.</span>${extra||''}`}
@@ -757,7 +761,7 @@ function renderOut(refit){
   if(e.t==='start'){const L=p.legs[1];html+=`<li class="legh" style="--lc:${legCol(1)}">Leg 1 · ${esc(st[0].place)} → ${esc(st[1]?.place||'')}${L&&L.D?` · ${L.D} mi`:''}</li>`;
    const nx=nextOf(k);html+=`<li><time>${clk(e.clock)}${dy}</time><div><b>${num('#0f6e43',e.n)}Leave ${esc(e.place)}</b><span class="mut">Battery ${pc(e.soc)}${nx?` · ${Math.round(nx.mile-e.mile)} mi to stop ${nx.n}, arriving with ${pc(nx.t==='fast'?nx.from:nx.soc)}`:''}</span></div></li>`;return}
   if(e.t==='fast'){const nx=nextOf(k),sn=e.stn!=null?CH[e.stn]:null;html+=`<li><time>${clk(e.clock)}${dy}</time><div><b>${num(legCol(e.li),e.n)}${sn?'Charge at '+esc(sn[7]):(car().dc===false?'Level 2 charge':'Charge')+' '+(e.near?'near '+esc(e.near):'at mile '+Math.round(e.mile))+' (estimated spot)'}</b>
-   ${sn?`<span class="mut">${esc(sn[8])} · <b style="color:${netCol(sn[4])}">${esc(CHN[sn[4]]||'')}</b> · ${plugNames(sn[5]).join('/')} · ${sn[10]?'about ':''}${sn[2]} kW${sn[10]?' (est.)':''} · ${sn[3]||'?'} chargers · pull-through ${sn[11]===1?'yes':sn[11]===0?'no':'unknown'}</span>`:''}
+   ${sn?`<span class="mut">${esc(sn[8])} · <b style="color:${netCol(sn[4])}">${esc(CHN[sn[4]]||'')}</b> · ${plugNames(sn[5]).join('/')} · ${sn[10]?'about ':''}${fitKw(sn,fitMask(car()))} kW for your plug${sn[10]?' (est.)':''} · ${sn[3]||'?'} chargers · pull-through ${sn[11]===1?'yes':sn[11]===0?'no':'unknown'}</span>`:''}
    <span class="chg"><span>Arrive with <b>${pc(e.from)}</b></span><span>Charge to <b>${pc(e.to)}</b></span><span><b>${hm(e.min)}</b></span></span>
    <span class="mut">${nx?`Enough for the next ${Math.round(nx.mile-e.mile)} mi to stop ${nx.n}${nx.t==='arrive'?' ('+esc(nx.place)+')':''}, arriving with ${pc(nx.t==='fast'?nx.from:nx.soc)}`:''}${trl()&&trl().type!=='camper'&&(!sn||sn[11]!==1)?' · towing: pull-through '+(sn&&sn[11]===0?'not available, unhitch or use an end stall':'unconfirmed'):''}</span>${e.pt?nearPOI(e.pt.lon,e.pt.lat):''}${nearby(e.near)}</div></li>`;return}
   if(e.t==='plug'){html+=`<li><time></time><div><b><span class="tag o">Plug in</span>${esc(e.place)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} while you're there</span></div></li>`;return}
