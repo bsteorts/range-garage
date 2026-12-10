@@ -42,9 +42,32 @@ button{cursor:pointer}
 <div class="ctl" id="ctl">
   <button id="zin" aria-label="Zoom in">+</button>
   <button id="zout" aria-label="Zoom out">−</button>
+  <button id="repBtn" aria-label="Report something on the road"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 3l10 18H2z"/><path d="M12 9v6" stroke="#f97316" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="18" r="1.3" fill="#f97316"/></svg></button>
   <button id="fit" aria-label="Show whole route"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
 </div>
 <div id="pop" role="dialog"></div>
+<style>
+#repBtn{background:#f97316!important;color:#fff}
+#rep{position:fixed;inset:0;z-index:30;background:rgba(10,15,25,.45);display:none;align-items:flex-end;justify-content:center}
+#rep.on{display:flex}
+#rep .box{background:var(--bg);border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));width:min(560px,100%)}
+@media(min-width:900px){#rep{align-items:center}#rep .box{border-radius:20px}}
+#rep h3{margin:0 0 4px;font-size:22px;font-weight:800}
+.rg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+.rg button{border:0;background:var(--soft);border-radius:16px;padding:12px 4px;display:grid;justify-items:center;align-content:center;gap:6px;font-weight:700;font-size:14px;min-height:100px;line-height:1.15}
+@media(max-width:420px){.rg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(120px + env(safe-area-inset-bottom));z-index:40;background:#111827;color:#fff;border-radius:12px;padding:10px 16px;font-weight:600;display:none;max-width:90vw;text-align:center}
+#alertc{position:fixed;z-index:12;left:50%;transform:translateX(-50%);top:calc(max(12px,env(safe-area-inset-top)) + 150px);background:var(--bg);border-radius:12px;box-shadow:var(--sh);padding:6px 14px 6px 8px;font-weight:700;display:none;align-items:center;gap:8px;white-space:nowrap;font-size:15px}
+#slim{position:fixed;z-index:12;left:max(14px,env(safe-area-inset-left));bottom:calc(100px + env(safe-area-inset-bottom));background:#fff;color:#111;border:3px solid #111;border-radius:8px;padding:5px 8px 3px;text-align:center;display:none;box-shadow:var(--sh);min-width:68px}
+#slim small{display:block;font-size:11px;font-weight:800;line-height:1.05}
+#slim b{display:block;font-size:34px;font-weight:800;line-height:1}
+#slim i{display:block;font-style:normal;font-size:10px;color:#555}
+body.driving #slim{display:block}
+</style>
+<div id="rep" role="dialog" aria-label="Report"><div class="box"><h3>Report</h3><span class="mut" id="repHint">Shared with other drivers on the map.</span><div class="rg" id="rgrid"></div><button class="btn" id="repX" style="width:100%;margin-top:12px">Cancel</button></div></div>
+<div id="toast" role="status"></div>
+<div id="alertc" aria-live="polite"></div>
+<div id="slim" aria-label="Speed limit"><small>SPEED<br>LIMIT</small><b id="slimN">65</b><i>typical</i></div>
 
 <style>
 #panel{position:fixed;z-index:10;background:var(--bg);box-shadow:var(--sh);display:flex;flex-direction:column;overflow:hidden}
@@ -147,8 +170,8 @@ td.n,th.n{text-align:right}tr.best td:first-child{font-weight:800;color:var(--bl
 .road.i{background:#1d4fa3;color:#fff}.road.u{background:#fff;color:#111;border:1.5px solid #111}.road.s{background:var(--soft);border:1px solid var(--line)}
 </style>
 <section class="pane" id="p-drive">
-  <button class="btn pri" id="go" style="width:100%;font-size:18px;min-height:52px">Start drive preview</button>
-  <p class="mut">Preview the drive along the route with live battery and charging prompts. Live GPS turn-by-turn comes with the phone app.</p>
+  <button class="btn pri" id="go" style="width:100%;font-size:18px;min-height:52px">Start trip</button>
+  <p class="mut">Follows you with your device's GPS, showing the road, speed limit, battery, next charge and reports ahead. Where GPS isn't available, as in this web preview, the trip plays as a simulated drive along the route.</p>
   <h2>Directions</h2>
   <ul class="steps" id="steps"></ul>
 </section>
@@ -207,7 +230,7 @@ body.driving #banner,body.driving #dbar{display:grid}
 </style>
 <div id="banner" aria-live="polite"><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M24 42V10M12 22 24 10l12 12"/></svg><div><div class="r" id="bRoad"></div><div class="d" id="bDist"></div></div></div>
 <div id="nextc"></div>
-<div id="dbar"><div><div class="big" id="dEta"></div><div class="mut" id="dSub"></div></div><div class="acts2"><button id="pause">Pause</button><button id="spd">1×</button><button id="exit">Exit</button></div></div>
+<div id="dbar"><div><div class="big" id="dEta"></div><div class="mut" id="dSub"></div></div><div class="acts2"><button id="repD" style="background:#f97316;border-color:#f97316;color:#fff">Report</button><button id="pause">Pause</button><button id="spd">1×</button><button id="exit">Exit</button></div></div>
 
 <script>
 {
@@ -216,6 +239,17 @@ const EXTRA=`Los Angeles,CA,34.05,-118.24|San Diego,CA,32.72,-117.16|San Francis
 let CARS=[];
 const SOON=[['Rivian','R3X','first R3 to launch, specs not out'],['Rivian','R3','after R3X, specs not out'],['Rivian','R2 Standard (smaller battery)','late 2027']];
 const TT=[['cargo','Cargo trailer',4000,14,.55,10],['dump','Dump trailer',7000,14,.1,5],['flatbed','Flatbed trailer',5000,20,.2,5],['fifth','Fifth wheel',12000,33,.75,13],['travel','Travel trailer',6500,26,.65,11],['boat','Boat trailer',4500,22,.25,10],['pwc','Personal watercraft (PWC) trailer',2000,14,.1,5],['camper','Truck camper (slide-in)',3000,10,.45,11],['toy','Toy hauler',9000,28,.7,12],['popup','Pop-up camper',2500,18,.15,5],['teardrop','Teardrop camper',1500,12,.12,5],['utility','Open utility trailer',2000,12,.15,5],['car','Car hauler',6000,20,.3,5],['horse','Horse trailer',7000,20,.6,10],['equip','Equipment trailer',5000,18,.12,5],['other','Other trailer',4000,16,.35,10]];
+const REP=[['traffic','Traffic','#b91c1c',2],['police','Police','#1d4ed8',2],['crash','Crash','#dc2626',3],['construction','Construction','#ea580c',72],['stopped','Stopped vehicle','#ca8a04',2],['hazard','Hazard on road','#d97706',3],['closed','Road closed','#7f1d1d',24]];
+const REPm=Object.fromEntries(REP.map(r=>[r[0],r]));
+const GLY={traffic:'<rect x="8" y="3" width="8" height="18" rx="3" fill="#fff"/><circle cx="12" cy="7.5" r="1.8" fill="#b91c1c"/><circle cx="12" cy="12" r="1.8" fill="#b91c1c"/><circle cx="12" cy="16.5" r="1.8" fill="#b91c1c"/>',
+police:'<path d="M12 2.5l7.5 3v5.5c0 4.8-3.2 8.6-7.5 10.5C7.7 19.6 4.5 15.8 4.5 11V5.5z" fill="#fff"/><path d="M12 7.5l1.3 2.7 3 .4-2.2 2.1.5 3-2.6-1.4-2.6 1.4.5-3-2.2-2.1 3-.4z" fill="#1d4ed8"/>',
+crash:'<path d="M12 2l2.2 5.2 5.3-2-2 5.3L22 12l-4.5 1.5 2 5.3-5.3-2L12 22l-2.2-5.2-5.3 2 2-5.3L2 12l4.5-1.5-2-5.3 5.3 2z" fill="#fff"/>',
+construction:'<path d="M10.2 3h3.6l4.4 15H5.8z" fill="#fff"/><path d="M8.6 9h6.8M7.4 13.5h9.2" stroke="#ea580c" stroke-width="2"/><rect x="4" y="18" width="16" height="3" rx="1" fill="#fff"/>',
+stopped:'<path d="M5 12l1.8-5h10.4L19 12v5h-2v2h-2.5v-2h-5v2H7v-2H5z" fill="#fff"/><circle cx="8" cy="14" r="1.2" fill="#ca8a04"/><circle cx="16" cy="14" r="1.2" fill="#ca8a04"/>',
+hazard:'<path d="M12 3l10 18H2z" fill="#fff"/><path d="M12 9v6" stroke="#d97706" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="18" r="1.3" fill="#d97706"/>',
+closed:'<circle cx="12" cy="12" r="9" fill="#fff"/><rect x="6" y="10.5" width="12" height="3" rx="1" fill="#7f1d1d"/>'};
+const repSVG=(k,sz=48)=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="${sz}" height="${sz}"><circle cx="16" cy="16" r="15" fill="${REPm[k][2]}" stroke="#fff" stroke-width="2"/><g transform="translate(4 4)">${GLY[k]}</g></svg>`;
+const LIM={AL:70,AZ:75,AR:75,CA:65,CO:75,CT:65,DE:65,DC:55,FL:70,GA:70,ID:80,IL:70,IN:70,IA:70,KS:75,KY:70,LA:75,ME:75,MD:70,MA:65,MI:75,MN:70,MS:70,MO:70,MT:80,NE:75,NV:80,NH:70,NJ:65,NM:75,NY:65,NC:70,ND:75,OH:70,OK:75,OR:65,PA:70,RI:65,SC:70,SD:80,TN:70,TX:75,UT:80,VT:65,VA:70,WA:70,WV:70,WI:70,WY:80};
 const HTS=[5,10,11,12,13,14,15,16,17,18,19,20];
 const TTm=Object.fromEntries(TT.map(t=>[t[0],t]));
 const NB=[['EV chargers','EV charging station'],['Gas','gas station'],['Diesel','diesel fuel'],['RV dump','RV dump station'],['Fresh water','RV potable water fill']];
@@ -398,6 +432,7 @@ function draw(){
    ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(x+2,y-9);ctx.lineTo(x-6,y+2);ctx.lineTo(x-1,y+2);ctx.lineTo(x-2,y+9);ctx.lineTo(x+6,y-2);ctx.lineTo(x+1,y-2);ctx.closePath();ctx.fill();
    if(z>1100){const t=Math.round(p.e.min)+' min · '+pc(p.e.from)+'→'+pc(p.e.to);ctx.font='700 12px Overpass,system-ui';const tw=ctx.measureText(t).width+12;ctx.fillStyle=dk?'#141a21':'#fff';rr(x+18,y-11,tw,22,6);ctx.fill();ctx.fillStyle=dk?'#e9eef4':'#121820';ctx.textAlign='left';ctx.fillText(t,x+24,y);ctx.textAlign='center'}}
   PINS.push({x,y:p.k==='stop'?y-20:y,p})}
+ const rs2=z>1500?34:26;for(const r of REPORTS){const x=sx(r.lon*R2),y=sy(mY(r.lat));if(x<-30||x>W+30||y<-30||y>H+30)continue;const im=REPIMG[r.t];if(im&&im.complete&&im.naturalWidth)ctx.drawImage(im,x-rs2/2,y-rs2/2,rs2,rs2);PINS.push({x,y,p:{k:'rep',r}})}
  if(DRV&&DRV.pos){const x=sx(DRV.pos.lon*R2),y=sy(mY(DRV.pos.lat));ctx.fillStyle='rgba(37,99,235,.18)';ctx.beginPath();ctx.arc(x,y,26,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,12,0,7);ctx.fill();ctx.fillStyle='#2563eb';ctx.beginPath();ctx.arc(x,y,9,0,7);ctx.fill()}
 }
 function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
@@ -416,10 +451,12 @@ cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Ma
 cv.addEventListener('dblclick',e=>zoomAt(e.clientX,e.clientY,2));
 function zoomAt(px,py,f){const z2=Math.max(300,Math.min(80000,V.z*f));const mx=V.x+(px-W/2)/V.z,my2=V.y-(py-H/2)/V.z;V.z=z2;V.x=mx-(px-W/2)/V.z;V.y=my2+(py-H/2)/V.z;req()}
 $('zin').onclick=()=>zoomAt(W/2,H/2,1.8);$('zout').onclick=()=>zoomAt(W/2,H/2,1/1.8);$('fit').onclick=fitRoute;
-function tap(x,y){const pop=$('pop');let hit=null;for(const p of PINS)if(Math.hypot(p.x-x,p.y-y)<22)hit=p;
+function tap(x,y){const pop=$('pop');let hit=null;
+ if(placing){const lon=(V.x+(x-W/2)/V.z)/R2,Yv=V.y-(y-H/2)/V.z,lat=(2*Math.atan(Math.exp(Yv))-Math.PI/2)/R2;addReport(placing,lon,lat);placing=null;return}for(const p of PINS)if(Math.hypot(p.x-x,p.y-y)<22)hit=p;
  if(!hit){pop.style.display='none';return}
  const P=hit.p;let h='';
- if(P.k==='fast'){const e=P.e;h=`<b><span class="tag">${BOLT.replace('<svg','<svg width="11" height="11"')} Fast charge</span></b><b>${e.near?'Near '+esc(e.near):'Mile '+Math.round(e.mile)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · about ${hm(e.min)} · ${clk(e.clock)}</span>${trl()&&trl().type!=='camper'?'<span class="mut">Look for a pull-through stall</span>':''}${nearby(e.near)}`}
+ if(P.k==='rep'){const r=P.r;h=`<div style="display:flex;gap:10px;align-items:center">${repSVG(r.t,40)}<div><b>${esc(REPm[r.t][1])}</b><span class="mut">Reported ${ago(r.at)}${r.mine?' by you':' by a driver'}</span></div></div>${r.mine?`<button class="btn" data-unrep="${esc(r.id)}" style="margin-top:8px">Remove my report</button>`:''}`}
+ else if(P.k==='fast'){const e=P.e;h=`<b><span class="tag">${BOLT.replace('<svg','<svg width="11" height="11"')} Fast charge</span></b><b>${e.near?'Near '+esc(e.near):'Mile '+Math.round(e.mile)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · about ${hm(e.min)} · ${clk(e.clock)}</span>${trl()&&trl().type!=='camper'?'<span class="mut">Look for a pull-through stall</span>':''}${nearby(e.near)}`}
  else{const s=S.trip.stops[P.i],a=PLAN.ev.find(e=>e.t==='arrive'&&e.place===s.place);h=`<b>${esc(s.place)}</b><span class="mut">${P.i===0?'Start · leaving with '+(s.soc||100)+'%':(a?'Arrive '+clk(a.clock)+' · battery '+pc(a.soc):'')}${s.charge&&P.i?' · can charge here':''}</span>${nearby(s.place)}`}
  pop.innerHTML=h;pop.style.display='block';const r=pop.getBoundingClientRect();pop.style.left=Math.max(8,Math.min(innerWidth-r.width-8,x-r.width/2))+'px';pop.style.top=Math.max(8,y-r.height-30)+'px';
 }
@@ -485,7 +522,7 @@ function renderOut(refit){
  p.ev.forEach(e=>{if(e.t==='fast')items.push({m:e.mile+.01,h:`<li><span class="ic c">${BOLT}</span><div><b>Charge ${e.near?'near '+esc(e.near):''}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · ${hm(e.min)}</span></div><span class="num mut">${clk(e.clock)}</span></li>`});
   if(e.t==='arrive')items.push({m:e.mile-1e-4,h:`<li><span class="ic a"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></span><div><b>Arrive ${esc(e.place)}</b><span class="mut">battery ${pc(e.soc)}</span></div><span class="num mut">${clk(e.clock)}</span></li>`})});
  items.sort((a,b)=>a.m-b.m);$('steps').innerHTML=items.map(i=>i.h).join('')||'<li class="mut">Add stops to see directions.</li>';
- PLAN.steps=SS;
+ PLAN.steps=SS;buildTrack();computeAhead();
  // compare
  if(!plus()){$('pick').innerHTML=`Compare every car you own for each trip with Plus. <button class="btn" data-plan="plus" style="margin-left:6px">Preview Plus</button>`;$('cmp').innerHTML=''}
  else{const all=S.cars.map(c=>({c,p:plan(c,false,LG)})),ok=all.filter(a=>!a.p.err&&!a.p.missing);
@@ -536,6 +573,7 @@ document.addEventListener('keydown',e=>{if(!sFor||sug.style.display!=='block')re
 document.addEventListener('focusin',e=>{if(e.target.classList?.contains('pl')&&innerWidth<900&&sheet!=='full')setSheet('full')});
 document.addEventListener('focusout',e=>{if(e.target.classList?.contains('pl'))setTimeout(()=>{if(document.activeElement!==e.target){sug.style.display='none';const s=S.trip.stops[+e.target.dataset.i];if(s&&s.lon==null&&resolve(s)){renderEditors();renderOut(true)}}},150)});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const st=S.trip.stops;let refit=false;
+ if(b.dataset.unrep){removeReport(b.dataset.unrep);$('pop').style.display='none';return}
  if(b.dataset.tg){const s=st[+b.dataset.i];s[b.dataset.tg]=!s[b.dataset.tg];if(b.dataset.tg==='charge'&&s.charge&&s.soc==null)s.soc=90}
  else if(b.dataset.del){st.splice(+b.dataset.del,1);refit=true}
  else if(b.dataset.plan){S.plan=b.dataset.plan;if(!plus()){S.sel=S.cars[0]?.id;if(S.trip.trailer&&S.trip.trailer!==S.trailers[0]?.id)S.trip.trailer=''}}
@@ -551,25 +589,62 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
 
 /* ---------- drive preview ---------- */
 let last=0;
-function startDrive(){if(!PLAN||PLAN.missing)return;document.body.classList.add('driving');$('pop').style.display='none';DRV={done:0,run:true,spd:1,follow:true,hold:0,pos:null,fi:0};V.z=Math.max(V.z,9000);last=performance.now();requestAnimationFrame(tick)}
-function stopDrive(){DRV=null;document.body.classList.remove('driving');$('nextc').style.display='none';fitRoute()}
+function startDrive(){if(!PLAN||PLAN.missing)return;document.body.classList.add('driving');$('pop').style.display='none';DRV={done:0,run:true,spd:1,follow:true,hold:0,pos:null,fi:0,gps:false};V.z=Math.max(V.z,9000);last=performance.now();
+ const sim=()=>{if(DRV&&!DRV.gps)toast("Live GPS isn't available here, so the trip is simulated")};
+ try{if(navigator.geolocation){DRV.watch=navigator.geolocation.watchPosition(pos=>{if(!DRV)return;const c=pos.coords,pr=project(c.longitude,c.latitude);DRV.gps=true;DRV.real={lon:c.longitude,lat:c.latitude};DRV.off=pr.off;DRV.done=pr.mile;DRV.mph=c.speed!=null?c.speed*2.237:null},sim,{enableHighAccuracy:true,maximumAge:2000,timeout:8000})}else sim()}catch(e){sim()}
+ requestAnimationFrame(tick)}
+function stopDrive(){if(DRV&&DRV.watch!=null)try{navigator.geolocation.clearWatch(DRV.watch)}catch(e){}$('alertc').style.display='none';DRV=null;document.body.classList.remove('driving');$('nextc').style.display='none';fitRoute()}
 $('exit').onclick=stopDrive;$('pause').onclick=()=>{if(!DRV)return;DRV.run=!DRV.run;$('pause').textContent=DRV.run?'Pause':'Resume';last=performance.now();if(DRV.run)requestAnimationFrame(tick)};
 $('spd').onclick=()=>{if(!DRV)return;DRV.spd=DRV.spd===1?4:DRV.spd===4?12:1;$('spd').textContent=DRV.spd+'×'};
 function posAt(m){let off=0;for(const L of PLAN.legs){if(!L)continue;const D=L.D||0;if(m<=off+D||L===PLAN.legs[PLAN.legs.length-1]){return L.r?pointAt(L.r,Math.min(D,m-off)*(L.r.miles/(D||1))):null}off+=D}return null}
 function socAt(m){const P=PLAN.pts;let v=P[0][1];for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];if(b[0]<=m){v=b[1];continue}if(a[0]<=m&&b[0]>m&&!b[2]){v=a[1]+(b[1]-a[1])*(m-a[0])/(b[0]-a[0]);break}if(a[0]>m)break}return v}
 function tick(t){if(!DRV)return;const dt=Math.min(.1,(t-last)/1000);last=t;
- if(DRV.run){if(DRV.hold>0)DRV.hold-=dt;else{const prev=DRV.done;DRV.done=Math.min(PLAN.miles,DRV.done+dt*DRV.spd*6);
+ if(DRV.run&&!DRV.gps){if(DRV.hold>0)DRV.hold-=dt;else{const prev=DRV.done;DRV.done=Math.min(PLAN.miles,DRV.done+dt*DRV.spd*6);
    const f=PLAN.ev.find(e=>(e.t==='fast'||e.t==='arrive')&&e.mile>prev+1e-6&&e.mile<=DRV.done+1e-6);if(f&&f.mile<PLAN.miles-.01){DRV.done=f.mile+.001;DRV.hold=2.2;DRV.msg=f.t==='fast'?`Charging ${pc(f.from)} → ${pc(f.to)} · ${hm(f.min)}`:`Arrived ${f.place}`}}}
- const m=DRV.done;DRV.pos=posAt(m);if(DRV.follow&&DRV.pos){V.x=DRV.pos.lon*R2;V.y=mY(DRV.pos.lat)-40/V.z}
+ const m=DRV.done;DRV.pos=DRV.gps&&DRV.real?DRV.real:posAt(m);if(DRV.follow&&DRV.pos){V.x=DRV.pos.lon*R2;V.y=mY(DRV.pos.lat)-40/V.z}
  const st=(PLAN.steps||[]).filter(s=>s.start<=m+.01).pop(),nx=(PLAN.steps||[]).find(s=>s.start>m+.01);
  if(DRV.hold>0){$('bRoad').textContent=DRV.msg;$('bDist').textContent='Preview resumes shortly'}
  else if(st){$('bRoad').textContent=st.name.replace('SR-','Hwy ')+' '+st.dir;const left=st.start+st.mi-m;$('bDist').textContent=nx?`${Math.max(0,left).toFixed(left<10?1:0)} mi, then ${nx.name.replace('SR-','Hwy ')} ${nx.dir}`:`${Math.max(0,PLAN.miles-m).toFixed(0)} mi to destination`}
  const soc=socAt(m),nc=PLAN.ev.find(e=>e.t==='fast'&&e.mile>m+.01),fin=PLAN.ev[PLAN.ev.length-1];
  $('nextc').style.display=nc?'block':'none';if(nc)$('nextc').innerHTML=`<span class="tag">Next charge</span>${nc.near?esc(nc.near.split(',')[0]):'mile '+Math.round(nc.mile)} in ${Math.round(nc.mile-m)} mi · arrive ${pc(nc.from)}`;
+ const ah=ONROUTE.filter(r=>r.mile>m-.05&&r.mile<m+15).sort((a,b)=>a.mile-b.mile)[0];$('alertc').style.display=ah?'flex':'none';
+ if(ah)$('alertc').innerHTML=`${repSVG(ah.t,30)}${esc(REPm[ah.t][1])} reported ahead · ${Math.max(0,ah.mile-m).toFixed(1)} mi`;
+ if(DRV.pos&&(DRV.limAt==null||Math.abs(DRV.limAt-m)>1||DRV.limRoad!==(st&&st.name))){DRV.limAt=m;DRV.limRoad=st&&st.name;$('slimN').textContent=speedLimit(st?st.name:'',DRV.pos.lon,DRV.pos.lat)}
+ if(DRV.gps&&DRV.off>.6){$('bRoad').textContent='Off route';$('bDist').textContent=`${DRV.off.toFixed(1)} mi from the planned route`}
  $('dEta').innerHTML=`<span class="num">${clk(fin.clock)}</span> <span class="batt" style="--p:${Math.max(0,soc).toFixed(2)};--g:${soc<.15?'#c8102e':'#16a34a'}"><i></i>${pc(soc)}</span>`;
- $('dSub').textContent=`${Math.max(0,PLAN.miles-m).toFixed(0)} mi left · arrive with ${pc(fin.soc)}`;
+ $('dSub').textContent=`${Math.max(0,PLAN.miles-m).toFixed(0)} mi left · arrive with ${pc(fin.soc)}${DRV.gps&&DRV.mph!=null?' · '+Math.round(DRV.mph)+' mph':DRV.gps?'':' · simulated'}`;
  if(m>=PLAN.miles-.01){$('bRoad').textContent='You have arrived';$('bDist').textContent=fin.place;DRV.run=false;$('pause').textContent='Resume'}
  draw();if(DRV&&DRV.run)requestAnimationFrame(tick)}
+
+/* ---------- route track, reports, speed limits ---------- */
+let TRK=null,REPORTS=[],ONROUTE=[],DB=null,ME=null,placing=null,LOCALREP=[];
+try{LOCALREP=JSON.parse(localStorage.getItem('rangeGarage.reports')||'[]')}catch(e){}
+function buildTrack(){TRK={lon:[],lat:[],cum:[]};let off=0;if(!PLAN)return;for(const L of PLAN.legs){if(!L)continue;if(L.r){const sc=L.D/L.r.miles;for(let i=0;i<L.r.lon.length;i++){TRK.lon.push(L.r.lon[i]);TRK.lat.push(L.r.lat[i]);TRK.cum.push(off+L.r.cum[i]*sc)}}off+=L.D||0}}
+function project(lon,lat){const T=TRK;let best={mile:0,off:1e9};if(!T||T.lon.length<2)return best;const kx=Math.cos(lat*R2)*69.17,ky=69.05;
+ for(let i=1;i<T.lon.length;i++){const ax=(T.lon[i-1]-lon)*kx,ay=(T.lat[i-1]-lat)*ky,bx=(T.lon[i]-lon)*kx,by=(T.lat[i]-lat)*ky,dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy;let t=L2?-(ax*dx+ay*dy)/L2:0;t=Math.max(0,Math.min(1,t));const px=ax+dx*t,py=ay+dy*t,d=Math.hypot(px,py);if(d<best.off)best={off:d,mile:T.cum[i-1]+(T.cum[i]-T.cum[i-1])*t}}return best}
+const alive=r=>r&&REPm[r.t]&&Date.now()-r.at<REPm[r.t][3]*3600e3;
+function computeAhead(){ONROUTE=[];for(const r of REPORTS){const pr=project(r.lon,r.lat);if(pr.off<.6)ONROUTE.push({...r,mile:pr.mile})}}
+function setReports(list){REPORTS=list.filter(alive);computeAhead();req()}
+const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' h ago'};
+let tT=0;function toast(msg){const t=$('toast');t.textContent=msg;t.style.display='block';clearTimeout(tT);tT=setTimeout(()=>t.style.display='none',3200)}
+async function addReport(t,lon,lat){const it={t,lon:+lon.toFixed(5),lat:+lat.toFixed(5),at:Date.now(),id:uid()};
+ if(DB&&ME){try{const ref=DB.doc('reports/'+ME),snap=await ref.get(),cur=snap.exists?(snap.data().items||[]).filter(alive):[];await ref.set({items:[...cur,it].slice(-25)});toast(REPm[t][1]+' reported. Thanks!');return}catch(e){}}
+ LOCALREP=[...LOCALREP.filter(alive),it].slice(-50);try{localStorage.setItem('rangeGarage.reports',JSON.stringify(LOCALREP))}catch(e){}
+ setReports(REPORTS.concat([{...it,mine:true}]));toast(REPm[t][1]+' reported'+(DB?'':' (saved on this device only)'))}
+async function removeReport(id){if(DB&&ME){try{const ref=DB.doc('reports/'+ME),snap=await ref.get();if(snap.exists){await ref.set({items:(snap.data().items||[]).filter(x=>x.id!==id&&alive(x))})}}catch(e){}}
+ LOCALREP=LOCALREP.filter(x=>x.id!==id);try{localStorage.setItem('rangeGarage.reports',JSON.stringify(LOCALREP))}catch(e){}setReports(REPORTS.filter(x=>x.id!==id))}
+function speedLimit(road,lon,lat){let st=null,bd=80,city=false;for(const p of PL){if(Math.abs(p.lat-lat)>1.2||Math.abs(p.lon-lon)>1.5)continue;const d=hav(lat,lon,p.lat,p.lon);if(d<bd&&LIM[p.st]){bd=d;st=p.st}if(p.pop>300000&&d<12)city=true}
+ let lim=LIM[st]||65;if(city)lim=Math.min(lim,65);if(road.startsWith('I-')||road.startsWith('Bus. I-'))return lim;if(road==='local roads')return 45;if(road.startsWith('US-')||road.startsWith('Bus. US-'))return Math.min(65,lim);return Math.max(55,Math.min(65,lim-10))}
+const REPIMG={};REP.forEach(r=>{const im=new Image();im.onload=()=>req();im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(repSVG(r[0],64));REPIMG[r[0]]=im});
+$('rgrid').innerHTML=REP.map(r=>`<button data-rk="${r[0]}">${repSVG(r[0])}${r[1]}</button>`).join('');
+const openRep=()=>{$('repHint').textContent=DRV?'Pinned where you are now and shared with other drivers.':'Pick one, then tap the map where it is. Reports are shared with other drivers.';$('rep').classList.add('on')};
+$('repBtn').onclick=openRep;$('repD').onclick=openRep;$('repX').onclick=()=>$('rep').classList.remove('on');
+$('rep').addEventListener('click',e=>{if(e.target.id==='rep')$('rep').classList.remove('on')});
+$('rgrid').addEventListener('click',e=>{const b=e.target.closest('[data-rk]');if(!b)return;$('rep').classList.remove('on');const k=b.dataset.rk;
+ if(DRV&&DRV.pos){addReport(k,DRV.pos.lon,DRV.pos.lat);return}placing=k;if(innerWidth<900)setSheet('peek');toast('Tap the map where the '+REPm[k][1].toLowerCase()+' is')});
+setReports(LOCALREP.map(x=>({...x,mine:true})));
+(async()=>{try{if(!window.claude||typeof window.claude.use!=='function')return;const db=await window.claude.use('db'),user=await window.claude.use('user');if(!db||!user)return;const id=await user.id();if(!id)return;DB=db;ME=id;
+ db.collection('reports').onSnapshot(q=>{const all=[];q.docs.forEach(d=>{const v=d.data()||{};(v.items||[]).forEach(it=>all.push({...it,mine:d.id===ME}))});const mine=LOCALREP.filter(x=>!all.some(a=>a.id===x.id)).map(x=>({...x,mine:true}));setReports(all.concat(mine))},()=>{})}catch(e){}})();
 
 /* ---------- boot ---------- */
 $('ttype').innerHTML=TT.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('');

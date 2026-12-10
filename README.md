@@ -8,7 +8,8 @@ A map-first EV road-trip planner for households with more than one EV, and for t
 - Garage of every EV on sale (EPA data, 2025 to 2027 model years, all trims, batteries and drivetrains)
 - Trailers: 14 types with weight and length; towing energy model
 - Free tier (1 car, 1 trailer) and Plus preview (more cars and trailers, car comparison)
-- Drive preview with a guide-sign banner, next-charge prompt and live battery estimate
+- Start trip: follows device GPS where available (simulated drive otherwise) with a guide-sign banner, next-charge prompt, live battery estimate and a typical speed limit sign
+- Waze-style driver reports (traffic, police, crash, construction, stopped vehicle, hazard, road closed), shared between users and shown as alerts ahead while driving
 - Links near each stop for gas, diesel, RV dump stations and fresh water
 
 ## Run it
@@ -35,6 +36,12 @@ Then open http://localhost:8000. Opening the file directly won't work, because t
 | `data-tools/build_base.js` | Builds `base.json` from us-atlas |
 
 \* Worked out, not published by EPA: usable kWh = EPA range × combined kWh/100 mi × 0.89; highway mi/kWh = 100 ÷ (EPA highway kWh/100 mi × 0.89) × 0.88 for ~65 mph; peak kW is a typical figure per model.
+
+## Shared reports
+
+Reports are stored with the artifact's `db` capability: one document per user at `reports/<userId>` holding `{items:[{t, lon, lat, at, id}]}`. Everyone signed in can read all reports; each person writes only their own document. Reports expire by type (2 h for police and traffic, 3 h for crashes and hazards, 24 h for closures, 72 h for construction). Outside Claude, the page falls back to reports saved in the browser.
+
+Speed limits are typical values: each state's usual interstate limit, capped at 65 mph near big cities, with lower values for US and state highways. Posted limits need a real speed-limit data source.
 
 ## Rebuild the data
 
