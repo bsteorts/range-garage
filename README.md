@@ -5,7 +5,9 @@ A map-first EV road-trip planner for households with more than one EV, and for t
 - Full-screen highway map with real routing (Dijkstra over the US highway network)
 - "I can charge here" switches for home, hotels and rentals, so the plan skips fast chargers you don't need
 - Charging stops planned from battery size, efficiency, charging curve, weather, speed and trailer
-- Garage of every EV on sale (EPA data, 2025 to 2027 model years, all trims, batteries and drivetrains)
+- Car picker by year, make, model and trim: every EPA-rated EV for 2024 to 2027 (1,166 versions), with manufacturer battery sizes where published, marketing trim names for popular models, peak DC kW and official 10–80% times where known
+- Leave now or pick a day and time up to a week ahead; itinerary shows the day and time of every charge stop
+- Bottom sheet you can drag (peek, half, full) on phones; hideable side panel on desktop
 - Trailers: 14 types with weight and length; towing energy model
 - Free tier (1 car, 1 trailer) and Plus preview (more cars and trailers, car comparison)
 - Start trip: follows device GPS where available (simulated drive otherwise) with a guide-sign banner, next-charge prompt, live battery estimate and a typical speed limit sign
@@ -30,12 +32,12 @@ Then open http://localhost:8000. Opening the file directly won't work, because t
 | `app/index.html` | The whole app: UI, map renderer (canvas), router, trip planner, drive preview |
 | `app/net.json` | US highway graph: nodes, road sequences with names, connector links, ~680 places |
 | `app/base.json` | US land outline, state borders and state label points |
-| `app/cars.json` | EV catalog from EPA: `[make, model, year, trim, drive, EPA range mi, usable kWh*, highway mi/kWh*, peak kW*]` |
+| `app/cars.json` | EV catalog from EPA: `[make, model, year, trim, drive, EPA range mi, usable kWh, mi/kWh at 65 mph*, peak kW, published battery kWh or null, estimated flag, trim name, official 10–80% minutes or 0]` |
 | `data-tools/build_graph.py` | Builds `net.json` from Natural Earth roads and populated places |
 | `data-tools/build_cars.py` | Builds `cars.json` from the EPA `vehicles.csv` |
 | `data-tools/build_base.js` | Builds `base.json` from us-atlas |
 
-\* Worked out, not published by EPA: usable kWh = EPA range × combined kWh/100 mi × 0.89; highway mi/kWh = 100 ÷ (EPA highway kWh/100 mi × 0.89) × 0.88 for ~65 mph; peak kW is a typical figure per model.
+\* Highway efficiency is set so a full battery gives about 92% of EPA range at 65 mph. Where no battery size is published, usable kWh = EPA range × combined kWh/100 mi × 0.89. Charging uses a typical curve capped at the car's peak kW, scaled to the official 10–80% time when one is published.
 
 ## Shared reports
 
