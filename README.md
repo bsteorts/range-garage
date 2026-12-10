@@ -2,7 +2,9 @@
 
 A map-first EV road-trip planner for households with more than one EV, and for towing.
 
-- Full-screen highway map with real routing (Dijkstra over the US highway network)
+- Full-screen highway map of the US, Canada and Mexico with fastest-time routing (Dijkstra over the highway network, weighted by road class speed), highway shields, and 26,700 searchable cities and towns
+- Fastest charging plan: a dynamic program over candidate stops every ~12 mi and battery level in 0.5% steps minimizes charge time + 5 min per stop, never arriving below the reserve
+- Numbered stops in travel order, a color per leg with direction arrows, legs offset to the right so out-and-back trips read clearly; each charge stop shows arrival %, charge-to %, minutes, and the next stop it gets you to
 - "I can charge here" switches for home, hotels and rentals, so the plan skips fast chargers you don't need
 - Charging stops planned from battery size, efficiency, charging curve, weather, speed and trailer
 - Car picker by year, make, model and trim: every EPA-rated EV for 2024 to 2027 (1,166 versions), with manufacturer battery sizes where published, marketing trim names for popular models, peak DC kW and official 10–80% times where known
@@ -51,14 +53,15 @@ Speed limits are typical values: each state's usual interstate limit, capped at 
 # Highways and places (Natural Earth, public domain)
 curl -LO https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_roads.geojson
 curl -LO https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_populated_places_simple.geojson
-python3 data-tools/build_graph.py ne_10m_roads.geojson ne_10m_populated_places_simple.geojson app/net.json
+(cd data-tools && npm i all-the-cities && node build_places.js > ../places_na.json)
+python3 data-tools/build_graph.py ne_10m_roads.geojson places_na.json app/net.json
 
 # EV catalog (EPA fueleconomy.gov)
 curl -LO https://www.fueleconomy.gov/feg/epadata/vehicles.csv.zip && unzip vehicles.csv.zip
 python3 data-tools/build_cars.py vehicles.csv app/cars.json
 
 # State outlines
-cd data-tools && npm i us-atlas@3.0.1 topojson-client@3.1.0 && node build_base.js
+cd data-tools && npm i us-atlas@3.0.1 world-atlas@2.0.2 topojson-client@3.1.0 && node build_base.js
 ```
 
 ## Next steps
@@ -70,6 +73,7 @@ cd data-tools && npm i us-atlas@3.0.1 topojson-client@3.1.0 && node build_base.j
 
 ## Data credits
 
-- Roads and places: Natural Earth (public domain)
+- Roads: Natural Earth (public domain)
+- Places: GeoNames (CC BY 4.0) via all-the-cities
 - State outlines: us-atlas (from US Census Bureau cartographic boundaries)
 - Vehicle data: US EPA / DOE fueleconomy.gov

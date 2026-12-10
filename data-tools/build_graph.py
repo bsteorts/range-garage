@@ -5,16 +5,16 @@ STATE_LVL = {'Interstate': 'I-', 'Federal': 'US-', 'State': 'SR-'}
 lines = []
 for f in d['features']:
     p = f['properties']
-    if p.get('sov_a3') != 'USA' or p.get('type') == 'Ferry Route':
+    if p.get('sov_a3') not in ('USA','CAN','MEX') or p.get('type') == 'Ferry Route':
         continue
     g = f['geometry']
     parts = g['coordinates'] if g['type'] == 'MultiLineString' else [g['coordinates']]
     nm = p.get('name') or ''
-    pre = STATE_LVL.get(p.get('level'), '')
+    pre = STATE_LVL.get(p.get('level'), '') if p.get('sov_a3')=='USA' else ('Hwy ' if nm and nm.isdigit() else '')
     name = (pre + nm) if nm and pre else nm
-    major = 1 if p.get('type') in ('Major Highway', 'Beltway', 'Bypass') else 0
+    major = (2 if p.get('level')=='Interstate' or p.get('expressway')==1 else 1) if p.get('type') in ('Major Highway', 'Beltway', 'Bypass') else 0
     for pt in parts:
-        pts = [(x, y) for x, y in pt if -125.5 < x < -66 and 24 < y < 49.6]
+        pts = [(x, y) for x, y in pt if -170 < x < -50 and 14 < y < 72]
         if len(pts) >= 2:
             lines.append((pts, name, major))
 
@@ -73,6 +73,31 @@ adjset = collections.defaultdict(set)
 for ids, _, _ in seqs:
     for a, b in zip(ids, ids[1:]): adjset[a].add(b); adjset[b].add(a)
 links = []
+nodename=collections.defaultdict(set)
+for ids,name,_ in seqs:
+    for i in ids: nodename[i].add(name)
+# 1) join broken ends of the same named highway (gaps up to 6 miles), whatever else meets there
+seqof=collections.defaultdict(set)
+for k,(ids,name,_) in enumerate(seqs):
+    for i in ids: seqof[i].add(k)
+clsof={}
+for ids,name,mj in seqs:
+    for i in ids: clsof[(i,name)]=max(clsof.get((i,name),0),mj)
+for i in list(ends):
+    nm=[n for n in nodename[i] if n]
+    if not nm: continue
+    x, y = nodes[i]; best, bj = 6.0, None
+    for gx in range(int(x//0.1)-1, int(x//0.1)+2):
+        for gy in range(int(y//0.1)-1, int(y//0.1)+2):
+            for j in grid[(gx, gy)]:
+                if j == i or j in adjset[i] or not (nodename[j] & set(nm)) or (seqof[j] & seqof[i]): continue
+                # must not be part of the same run (avoid closing loops on itself)
+                dd = hav(nodes[i], nodes[j])
+                if dd < best and dd > 0.05: best, bj = dd, j
+    if bj is not None:
+        shared=list(nodename[bj] & set(nm))[0]
+        links.append([i, bj, clsof.get((i,shared),1)]); adjset[i].add(bj); adjset[bj].add(i)
+# 2) any remaining dangling end: nearest other road within 4 miles
 for i in list(ends):
     if len(adjset[i]) != 1: continue
     x, y = nodes[i]; best, bj = 4.0, None
@@ -82,7 +107,7 @@ for i in list(ends):
                 if j == i or j in adjset[i]: continue
                 dd = hav(nodes[i], nodes[j])
                 if dd < best: best, bj = dd, j
-    if bj is not None: links.append([i, bj])
+    if bj is not None: links.append([i, bj, -1])
 
 # components
 par = list(range(len(nodes)))
@@ -91,23 +116,13 @@ def find(a):
     return a
 for ids, _, _ in seqs:
     for a, b in zip(ids, ids[1:]): par[find(a)] = find(b)
-for a, b in links: par[find(a)] = find(b)
+for a, b, *_ in links: par[find(a)] = find(b)
 comp = collections.Counter(find(i) for i in range(len(nodes)))
 print('nodes', len(nodes), 'seqs', len(seqs), 'links', len(links), 'largest comp', comp.most_common(3))
 
-# places
-P = json.load(open(places))
-pl = []
-for f in P['features']:
-    p = f['properties']
-    if p.get('adm0_a3') != 'USA' and p.get('sov_a3') != 'USA': continue
-    x, y = p.get('longitude'), p.get('latitude')
-    if not (-125.5 < x < -66 and 24 < y < 49.6): continue
-    pl.append([p['name'], p.get('adm1name') or '', round(x, 3), round(y, 3), int(p.get('pop_max') or 0)])
+# places: every city/town with population >= 1000 in US, Canada, Mexico (GeoNames via all-the-cities)
+pl=[[c['name'],c['st'],c['lon'],c['lat'],c['pop']] for c in json.load(open(places))]
 print('places', len(pl))
-ST = {'Alabama':'AL','Arizona':'AZ','Arkansas':'AR','California':'CA','Colorado':'CO','Connecticut':'CT','Delaware':'DE','District of Columbia':'DC','Florida':'FL','Georgia':'GA','Idaho':'ID','Illinois':'IL','Indiana':'IN','Iowa':'IA','Kansas':'KS','Kentucky':'KY','Louisiana':'LA','Maine':'ME','Maryland':'MD','Massachusetts':'MA','Michigan':'MI','Minnesota':'MN','Mississippi':'MS','Missouri':'MO','Montana':'MT','Nebraska':'NE','Nevada':'NV','New Hampshire':'NH','New Jersey':'NJ','New Mexico':'NM','New York':'NY','North Carolina':'NC','North Dakota':'ND','Ohio':'OH','Oklahoma':'OK','Oregon':'OR','Pennsylvania':'PA','Rhode Island':'RI','South Carolina':'SC','South Dakota':'SD','Tennessee':'TN','Texas':'TX','Utah':'UT','Vermont':'VT','Virginia':'VA','Washington':'WA','West Virginia':'WV','Wisconsin':'WI','Wyoming':'WY'}
-for q in pl: q[1] = ST.get(q[1], q[1][:2].upper())
-
 json.dump({'n': [v for x, y in nodes for v in (round(x*1000), round(y*1000))],
            's': [[ids, name, major] for ids, name, major in seqs],
            'l': links, 'p': pl}, open(out, 'w'), separators=(',', ':'))

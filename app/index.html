@@ -181,6 +181,9 @@ input,select{background:var(--bg);border:1px solid var(--line);border-radius:10p
 .it{list-style:none;margin:0;padding:0}
 .it li{display:grid;grid-template-columns:4.9em minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .it time{font-weight:800;white-space:nowrap;font-size:15px}
+.it li.legh{display:block;border:0;border-left:5px solid var(--lc);background:color-mix(in srgb,var(--lc) 10%,var(--bg));padding:8px 10px;margin-top:10px;border-radius:6px;font-weight:800;font-size:14px}
+.num-b{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:12px;color:#fff;font-size:13px;font-weight:800;margin-right:8px;padding:0 6px;vertical-align:1px}
+.chg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin:2px 0}.chg b{font-size:16px}
 .it b{display:block}.it .mut{display:block}
 .tag{display:inline-block;font-size:12px;font-weight:800;border-radius:4px;padding:1px 6px;margin-right:6px;background:var(--blue);color:#fff}
 .tag.o{background:var(--green)}
@@ -350,9 +353,9 @@ function build(net){
  ADJ=Array.from({length:n},()=>[]);
  SEQ=net.s.map(([ids,name,major])=>{const k=nid(name);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
   for(let j=0;j<ids.length;j++){const a=ids[j];x0=Math.min(x0,X[a]);x1=Math.max(x1,X[a]);y0=Math.min(y0,Y[a]);y1=Math.max(y1,Y[a]);
-   if(j){const b=ids[j-1],w=hav(LAT[a],LON[a],LAT[b],LON[b])*(name.startsWith('I-')?.96:major?1:1.22);ADJ[a].push(b,w,k);ADJ[b].push(a,w,k)}}
-  return{ids,name,major,i:name.startsWith('I-'),bb:[x0,x1,y0,y1]}});
- for(const [a,b] of net.l){const w=hav(LAT[a],LON[a],LAT[b],LON[b])*1.3;ADJ[a].push(b,w,0);ADJ[b].push(a,w,0)}
+   if(j){const b=ids[j-1],mi=hav(LAT[a],LON[a],LAT[b],LON[b])*1.03,sp=major===2?68:major===1?58:48;ADJ[a].push(b,mi/sp,k,sp);ADJ[b].push(a,mi/sp,k,sp)}}
+  return{ids,name,major,i:major===2||name.startsWith('I-'),bb:[x0,x1,y0,y1],mid:ids[ids.length>>1]}});
+ for(const [a,b,c] of net.l){const cc=c==null?-1:c,sp=cc===2?68:cc===1?58:cc===0?48:30,mi=hav(LAT[a],LON[a],LAT[b],LON[b])*(cc>=0?1.03:1.3);ADJ[a].push(b,mi/sp,0,sp);ADJ[b].push(a,mi/sp,0,sp)}
  const seen=new Set();PL=net.p.map(p=>{seen.add((p[0]+','+p[1]).toLowerCase());return{name:p[0],st:p[1],lon:p[2],lat:p[3],pop:p[4]}});
  EXTRA.split('|').forEach(s=>{const p=s.split(',');if(!seen.has((p[0]+','+p[1]).toLowerCase()))PL.push({name:p[0],st:p[1],lat:+p[2],lon:+p[3],pop:4000})});
  PL.forEach(p=>{p.label=p.name+', '+p.st;p.X=p.lon*R2;p.Y=mY(p.lat)});PL.sort((a,b)=>b.pop-a.pop);
@@ -364,14 +367,14 @@ class Heap{constructor(){this.k=[];this.v=[]}get size(){return this.k.length}
 const RC=new Map();
 function route(a,b){
  const key=[a.lon,a.lat,b.lon,b.lat].join();if(RC.has(key))return RC.get(key);
- const s=snap(a.lon,a.lat),t=snap(b.lon,b.lat),n=LON.length,dist=new Float64Array(n).fill(Infinity),prev=new Int32Array(n).fill(-1),pn=new Int32Array(n),h=new Heap();
+ const s=snap(a.lon,a.lat),t=snap(b.lon,b.lat),n=LON.length,dist=new Float64Array(n).fill(Infinity),prev=new Int32Array(n).fill(-1),pn=new Int32Array(n),psp=new Float32Array(n),h=new Heap();
  dist[s]=0;h.push(s,0);
- while(h.size){const [u,du]=h.pop();if(u===t)break;if(du>dist[u])continue;const A=ADJ[u];for(let k=0;k<A.length;k+=3){const v=A[k],nd=du+A[k+1];if(nd<dist[v]){dist[v]=nd;prev[v]=u;pn[v]=A[k+2];h.push(v,nd)}}}
+ while(h.size){const [u,du]=h.pop();if(u===t)break;if(du>dist[u])continue;const A=ADJ[u];for(let k=0;k<A.length;k+=4){const v=A[k],nd=du+A[k+1];if(nd<dist[v]){dist[v]=nd;prev[v]=u;pn[v]=A[k+2];psp[v]=A[k+3];h.push(v,nd)}}}
  let r=null;
- if(isFinite(dist[t])){const ids=[],nm=[];for(let u=t;u!==-1;u=prev[u]){ids.push(u);if(u!==s)nm.push(pn[u])}ids.reverse();nm.reverse();
-  const lon=[a.lon,...ids.map(i=>LON[i]),b.lon],lat=[a.lat,...ids.map(i=>LAT[i]),b.lat],names=[0,...nm,0];
-  const cum=[0];for(let i=1;i<lon.length;i++)cum.push(cum[i-1]+hav(lat[i-1],lon[i-1],lat[i],lon[i])*(i===1||i===lon.length-1?1.25:1.03));
-  r={lon,lat,X:lon.map(v=>v*R2),Y:lat.map(mY),names,cum,miles:cum[cum.length-1]}}
+ if(isFinite(dist[t])){const ids=[],nm=[],sp=[];for(let u=t;u!==-1;u=prev[u]){ids.push(u);if(u!==s){nm.push(pn[u]);sp.push(psp[u])}}ids.reverse();nm.reverse();sp.reverse();
+  const lon=[a.lon,...ids.map(i=>LON[i]),b.lon],lat=[a.lat,...ids.map(i=>LAT[i]),b.lat],names=[0,...nm,0],sps=[30,...sp,30];
+  const cum=[0];let hrs=0;for(let i=1;i<lon.length;i++){const d=hav(lat[i-1],lon[i-1],lat[i],lon[i])*(i===1||i===lon.length-1?1.25:1.03);cum.push(cum[i-1]+d);hrs+=d/(sps[i-1]||48)}
+  r={lon,lat,X:lon.map(v=>v*R2),Y:lat.map(mY),names,cum,miles:cum[cum.length-1],hrs}}
  RC.set(key,r);return r;
 }
 function pointAt(r,m){const c=r.cum;if(m<=0)return{lon:r.lon[0],lat:r.lat[0]};let lo=0,hi=c.length-1;while(hi-lo>1){const md=(lo+hi)>>1;if(c[md]<=m)lo=md;else hi=md}
@@ -386,7 +389,25 @@ function rawMin(c,a,b,cap){let t=0;for(let s=a;s<b-1e-9;s+=.01){const st=Math.mi
 const cfac=c=>c.t1080?c.t1080/rawMin(c,.1,.8,1e4):1;
 function chargeMin(c,a,b){return rawMin(c,a,b,+S.set.charger)*cfac(c)}
 const t1080=c=>Math.round(rawMin(c,.1,.8,350)*cfac(c));
-function legs(){const st=S.trip.stops;return st.map((s,i)=>{if(!i)return null;const a=st[i-1];const r=ready&&resolve(a)&&resolve(s)?route(a,s):null;return{r,D:r?Math.round(r.miles):null}})}
+function legs(){const st=S.trip.stops;return st.map((s,i)=>{if(!i)return null;const a=st[i-1];const r=ready&&resolve(a)&&resolve(s)?route(a,s):null;return{r,D:r?Math.round(r.miles):null,H:r?r.hrs:null}})}
+/* fastest charging: dynamic program over candidate stops every ~12 mi and battery level in 0.5% steps,
+   minimizing charge time + 5 min per stop, never arriving anywhere below the reserve */
+const CTC=new Map();
+function ctab(cr){const k=[cr.kw,cr.kwh,cr.t1080||0,S.set.charger].join();if(CTC.has(k))return CTC.get(k);const t=new Float64Array(201);for(let i=1;i<=200;i++)t[i]=t[i-1]+chargeMin(cr,(i-1)/200,i/200);CTC.set(k,t);return t}
+function optLeg(cr,soc0,D,floor,c,B,rs,maxT){
+ if(D<=0)return{stops:[],arr:soc0,ok:true};
+ const N=Math.max(1,Math.ceil(D/12)),step=D/N,per=step*c/B*200,CT=ctab(cr),P=201,INF=1e18,fl=Math.ceil(floor*200),rsl=Math.ceil(rs*200);
+ for(const cap of [Math.round(maxT*200),200]){
+  let best=new Float64Array(P).fill(INF);const a0=Math.max(0,Math.min(200,Math.floor(soc0*200)));best[a0]=0;const back=[];
+  for(let k=0;k<N;k++){const nb=new Float64Array(P).fill(INF),bk=new Int16Array(P*2).fill(-1),need=k+1===N?fl:rsl;
+   for(let a=0;a<P;a++){const ba=best[a];if(ba>=INF)continue;const tm=Math.max(a,cap);
+    for(let t=a;t<=tm&&t<P;t++){const arr=Math.floor(t-per);if(arr<need)continue;const cost=ba+(t>a?CT[t]-CT[a]+5:0);if(cost<nb[arr]){nb[arr]=cost;bk[arr*2]=a;bk[arr*2+1]=t}}}
+   back.push(bk);best=nb}
+  let fa=-1,fc=INF;for(let a=fl;a<P;a++)if(best[a]<fc-1e-9||(Math.abs(best[a]-fc)<1e-9&&a>fa)){if(best[a]<INF){fc=best[a];fa=a}}
+  if(fa<0)continue;
+  const stops=[];let arr=fa;for(let k=N-1;k>=0;k--){const a=back[k][arr*2],t=back[k][arr*2+1];if(t>a)stops.unshift({pos:k*step,from:a/200,to:t/200});arr=a}
+  return{stops,arr:fa/200,ok:true,forced:cap===200&&maxT<1}}
+ return{stops:[],arr:soc0-D*c/B,ok:false}}
 function plan(cr,ignore,LG){
  LG=LG||legs();const T=S.set,st=S.trip.stops,c=(1/cr.eff)*(SPD[T.speed]||1)*(WX[T.weather]||1)*towF(),B=+cr.kwh,rs=T.reserve/100;
  const [hh,mm]=(S.trip.leave||'08:00').split(':').map(Number),leave=hh*60+(mm||0),dep=depStart();
@@ -395,25 +416,23 @@ function plan(cr,ignore,LG){
  for(let i=1;i<st.length;i++){
   const L=LG[i];let D=L.D;if(D==null){missing=true;D=0}
   const s=st[i],last=i===st.length-1,can=!!s.charge&&!ignore,floor=(can?T.low:last?T.buffer:T.reserve)/100;
-  let pos=0,g=0;
-  while(g++<60){
-   if(soc-(D-pos)*c/B>=floor-1e-9)break;
-   if(T.max/100<=rs+.05){err='Set the fast-charge limit above the reserve.';break}
-   const d=Math.min(D-pos,Math.max(0,(soc-rs)*B/c));
-   pos+=d;soc-=d*c/B;used+=d*c;drive+=d/T.speed*60;clock+=d/T.speed*60;pts.push([mile+pos,soc]);
-   const rem=(D-pos)*c/B,to=Math.max(soc+.02,Math.min(T.max/100,rem+floor+.03)),m=chargeMin(cr,soc,to);
-   const pt=L.r?pointAt(L.r,(D?pos/D:0)*L.r.miles):null;
-   ev.push({t:'fast',mile:mile+pos,leg:pos,pt,near:pt?nearestPlace(pt.lon,pt.lat):null,from:soc,to,min:m,clock,day});
-   chg+=m+5;clock+=m+5;nFast++;fastK+=(to-soc)*B;soc=to;pts.push([mile+pos,soc,'f']);
+  const mpm=(L.H&&L.D?L.H/L.D*60:60/T.speed)*(65/T.speed),opt=optLeg(cr,soc,D,floor,c,B,rs,T.max/100);
+  if(!opt.ok)err='This leg is too long for the battery, even fully charged. Add a stop where you can charge.';
+  let pos=0;
+  for(const o of opt.stops){
+   const d=o.pos-pos;pos=o.pos;soc-=d*c/B;used+=d*c;drive+=d*mpm;clock+=d*mpm;pts.push([mile+pos,soc]);
+   const from=o.from,to=o.to,m=chargeMin(cr,from,to),pt=L.r?pointAt(L.r,(D?pos/D:0)*L.r.miles):null;
+   ev.push({t:'fast',mile:mile+pos,leg:pos,li:i,pt,near:pt?nearestPlace(pt.lon,pt.lat):null,from,to,min:m,clock,day});
+   chg+=m+5;clock+=m+5;nFast++;fastK+=(to-from)*B;soc=to;pts.push([mile+pos,soc,'f']);
   }
-  const d=D-pos;soc-=d*c/B;used+=d*c;drive+=d/T.speed*60;clock+=d/T.speed*60;mile+=D;pts.push([mile,soc]);
-  ev.push({t:'arrive',place:s.place,soc,clock,day,D,last,can,night:!!s.night,miss:L.D==null,mile,floor});
+  const d=D-pos;soc-=d*c/B;used+=d*c;drive+=d*mpm;clock+=d*mpm;mile+=D;pts.push([mile,soc]);
+  ev.push({t:'arrive',place:s.place,soc,clock,day,D,last,can,night:!!s.night,miss:L.D==null,mile,floor,li:i,lon:s.lon,lat:s.lat});
   if(!last){
    if(can&&(+s.soc||90)/100>soc){const to=Math.min(1,(+s.soc||90)/100);ev.push({t:'plug',place:s.place,from:soc,to,mile,lon:s.lon,lat:s.lat});soc=to;pts.push([mile,soc,'o'])}
    if(s.night){let nx=Math.floor(clock/1440)*1440+leave;if(nx<clock+360)nx+=1440;clock=nx}
   }
  }
- ev.forEach(e=>{if(e.clock!=null)e.day=Math.floor(e.clock/1440)+1});day=Math.max(...ev.map(e=>e.day||1));
+ ev.forEach(e=>{if(e.clock!=null)e.day=Math.floor(e.clock/1440)+1});{let n=0;ev.forEach(e=>{if(e.t!=='plug')e.n=++n})}day=Math.max(...ev.map(e=>e.day||1));
  const low=Math.min(...pts.map(p=>p[1]));
  return{ev,pts,miles:mile,drive,chg,nFast,road:drive+chg,cost:fastK*T.fast+Math.max(0,used-fastK)*T.home,low,missing,err,days:day,off:dep.off,now:dep.now,legs:LG};
 }
@@ -433,6 +452,7 @@ function steps(p){
  out.forEach(s=>{s.name=(s.name||'').replace(/^US-BUS/,'Bus. US-').replace(/^I-BUS/,'Bus. I-');const r=s.r,dx=(r.lon[s.k1]-r.lon[s.k0])*Math.cos(r.lat[s.k0]*R2),dy=r.lat[s.k1]-r.lat[s.k0];const num=parseInt((s.name.split('-')[1]||''),10),ns=isNaN(num)?Math.abs(dy)>Math.abs(dx):num%2===1;s.dir=ns?(dy>0?'N':'S'):(dx>0?'E':'W');s.name=s.name||'local roads'});
  return out;
 }
+const LEGC=['#2563eb','#7c3aed','#0d9488','#db2777','#ea580c','#0891b2','#65a30d','#9333ea'],legCol=i=>LEGC[(i-1)%LEGC.length];
 const roadTag=n=>{const c=n.startsWith('I-')?'i':n.startsWith('US-')?'u':'s';return `<span class="road ${c}">${esc(n.replace('SR-','Hwy '))}</span>`};
 
 /* ---------- map ---------- */
@@ -443,7 +463,7 @@ const req=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()})};
 function size(){DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;req()}
 const sx=x=>(x-V.x)*V.z+W/2,sy=y=>(V.y-y)*V.z+H/2;
 function insets(){const p=$('panel'),wide=innerWidth>=900;if(document.body.classList.contains('driving'))return{l:0,b:90,t:110};return wide?{l:document.body.classList.contains('pcol')?0:458,b:0,t:document.body.classList.contains('pcol')?60:0}:{l:0,b:parseFloat(getComputedStyle(p).getPropertyValue('--sh-h'))||p.getBoundingClientRect().height,t:0}}
-function fitB(x0,x1,y0,y1){const I=insets(),aw=Math.max(120,W-I.l-90),ah=Math.max(120,H-I.b-I.t-110);V.z=Math.min(aw/Math.max(1e-4,x1-x0),ah/Math.max(1e-4,y1-y0),60000);V.x=(x0+x1)/2-I.l/(2*V.z);V.y=(y0+y1)/2-(I.b-I.t)/(2*V.z);req()}
+function fitB(x0,x1,y0,y1){const I=insets(),aw=Math.max(120,W-I.l-(W<600?70:200)),ah=Math.max(120,H-I.b-I.t-(W<600?90:140));V.z=Math.min(aw/Math.max(1e-4,x1-x0),ah/Math.max(1e-4,y1-y0),60000);V.x=(x0+x1)/2-I.l/(2*V.z);V.y=(y0+y1)/2-(I.b-I.t)/(2*V.z);req()}
 function fitRoute(){const xs=[],ys=[];if(PLAN)PLAN.legs.forEach(L=>{if(L&&L.r){xs.push(...L.r.X);ys.push(...L.r.Y)}});
  if(!xs.length)return fitB(-124.5*R2,-67*R2,mY(25),mY(49));fitB(Math.min(...xs),Math.max(...xs),Math.min(...ys),Math.max(...ys))}
 function poly(xs,ys,close){ctx.beginPath();for(let i=0;i<xs.length;i++){const a=sx(xs[i]),b=sy(ys[i]);i?ctx.lineTo(a,b):ctx.moveTo(a,b)}if(close)ctx.closePath()}
@@ -452,7 +472,7 @@ function draw(){
  const C=dk?{w:'#0d1620',l:'#1b222b',b:'#3a4452',r1:'#8a6d2a',r1c:'#3d3220',r2:'#4a5463',t:'#c9d3de',th:'#0d1620',rt:'#5b9bff',rc:'#0b2a66'}:{w:'#aad3f0',l:'#f4f1ea',b:'#c3b8d4',r1:'#f5c04a',r1c:'#d39a1c',r2:'#ffffff',t:'#3d4652',th:'#ffffff',rt:'#2563eb',rc:'#163d9e'};
  ctx.fillStyle=C.w;ctx.fillRect(0,0,W,H);
  if(BASE){ctx.fillStyle=C.l;for(const rg of BASE.L){poly(rg.x,rg.y,true);ctx.fill()}
-  ctx.strokeStyle=C.b;ctx.lineWidth=1.2;ctx.setLineDash([5,4]);for(const l of BASE.B){poly(l.x,l.y);ctx.stroke()}ctx.setLineDash([])}
+  ctx.strokeStyle=C.b;ctx.lineWidth=1.2;ctx.setLineDash([5,4]);for(const l of BASE.B){poly(l.x,l.y);ctx.stroke()}ctx.setLineDash([]);ctx.lineWidth=1.6;for(const l of BASE.C||[]){poly(l.x,l.y);ctx.stroke()}}
  if(!ready)return;
  const vx0=V.x-W/2/V.z,vx1=V.x+W/2/V.z,vy0=V.y-H/2/V.z,vy1=V.y+H/2/V.z,z=V.z;
  ctx.lineCap='round';ctx.lineJoin='round';
@@ -466,14 +486,24 @@ function draw(){
  }
  // route
  const rw=Math.max(5,Math.min(9,z/1200));
- if(PLAN)for(const pass of [0,1])PLAN.legs.forEach(L=>{if(!L||!L.r)return;poly(L.r.X,L.r.Y);ctx.strokeStyle=pass?C.rt:C.rc;ctx.lineWidth=pass?rw:rw+4;ctx.stroke()});
+ const offPts=(r,d)=>{const P=[];for(let i=0;i<r.X.length;i++)P.push([sx(r.X[i]),sy(r.Y[i])]);const O=[];for(let i=0;i<P.length;i++){const a=P[Math.max(0,i-1)],b=P[Math.min(P.length-1,i+1)];let dx=b[0]-a[0],dy=b[1]-a[1];const l=Math.hypot(dx,dy)||1;O.push([P[i][0]-dy/l*d,P[i][1]+dx/l*d])}return O};
+ const nLegs=PLAN?PLAN.legs.filter(Boolean).length:0,OFF=nLegs>1?Math.max(3,rw*.6):0;
+ if(PLAN){for(const pass of [0,1])PLAN.legs.forEach((L,li)=>{if(!L||!L.r)return;const O=offPts(L.r,OFF);ctx.beginPath();O.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.strokeStyle=pass?legCol(li):(dk?'#0b1220':'#ffffff');ctx.lineWidth=pass?rw:rw+5;ctx.stroke()});
+  PLAN.legs.forEach((L,li)=>{if(!L||!L.r)return;let acc=0,px=null,py=null;const gap=110;ctx.fillStyle='#fff';const O=offPts(L.r,OFF);
+   for(let i=0;i<O.length;i++){const x=O[i][0],y=O[i][1];if(px!=null){const d=Math.hypot(x-px,y-py);acc+=d;if(acc>gap&&d>0&&x>-20&&x<W+20&&y>-20&&y<H+20){acc=0;const a=Math.atan2(y-py,x-px),mx=(x+px)/2,my=(y+py)/2;ctx.save();ctx.translate(mx,my);ctx.rotate(a);ctx.beginPath();ctx.moveTo(4,0);ctx.lineTo(-3,-4);ctx.lineTo(-1,0);ctx.lineTo(-3,4);ctx.closePath();ctx.fill();ctx.restore()}}px=x;py=y}})}
  if(DRV&&DRV.done>0){ctx.strokeStyle=dk?'#56606e':'#9aa3ae';ctx.lineWidth=rw;drawDone()}
  // labels
  ctx.textAlign='center';ctx.textBaseline='middle';const occ=[];
  const free=(x,y,w,h)=>{for(const o of occ)if(x<o[0]+o[2]&&x+w>o[0]&&y<o[1]+o[3]&&y+h>o[1])return false;occ.push([x,y,w,h]);return true};
+ const shields=[];if(z>1300){const seen=new Set();for(const sq of SEQ){if(!sq.name)continue;if(!sq.i&&z<(sq.major?2200:4200))continue;const b=sq.bb;if(b[1]<vx0||b[0]>vx1||b[3]<vy0||b[2]>vy1)continue;
+   const k=sq.name+'|'+Math.round(X[sq.mid]*z/260)+'|'+Math.round(Y[sq.mid]*z/260);if(seen.has(k))continue;seen.add(k);shields.push(sq)}}
  PINS=[];
- const pins=[];if(PLAN){const st=S.trip.stops;st.forEach((s,i)=>{if(s.lon==null)return;pins.push({k:'stop',i,X:s.lon*R2,Y:mY(s.lat),lab:i===0?'A':String.fromCharCode(65+i)})});
-  PLAN.ev.forEach(e=>{if(e.t==='fast'&&e.pt)pins.push({k:'fast',e,X:e.pt.lon*R2,Y:mY(e.pt.lat)})})}
+ const pins=[];if(PLAN){const st=S.trip.stops;PLAN.ev.forEach(e=>{
+   if(e.t==='start'&&st[0].lon!=null)pins.push({k:'stop',i:0,e,X:st[0].lon*R2,Y:mY(st[0].lat),lab:String(e.n),col:'#0f6e43'});
+   else if(e.t==='arrive'&&e.lon!=null)pins.push({k:'stop',i:e.li,e,X:e.lon*R2,Y:mY(e.lat),lab:String(e.n),col:e.last?'#c8102e':'#374151'});
+   else if(e.t==='fast'&&e.pt)pins.push({k:'fast',e,X:e.pt.lon*R2,Y:mY(e.pt.lat),lab:String(e.n),col:legCol(e.li)})});
+  // spread pins that sit on the same spot (round trips) so every number shows
+  for(let a=0;a<pins.length;a++){let k=0;for(let b=0;b<a;b++)if(Math.abs(sx(pins[a].X)-sx(pins[b].X))<16&&Math.abs(sy(pins[a].Y)-sy(pins[b].Y))<16)k++;pins[a].off=k*26}}
  for(const p of pins){const x=sx(p.X),y=sy(p.Y);occ.push([x-18,y-40,36,44])}
  if(z<2600&&BASE){ctx.font='600 12px Overpass,system-ui';ctx.fillStyle=dk?'#6d7886':'#8f86a0';for(const s of BASE.S){const x=sx(s.x),y=sy(s.y);if(x<0||x>W||y<0||y>H)continue;const t=s.n.toUpperCase(),tw=ctx.measureText(t).width;if(free(x-tw/2,y-8,tw,16))ctx.fillText(t,x,y)}}
  const minPop=z<1200?1.5e6:z<2200?4e5:z<4500?1e5:z<9000?2e4:0;let nl=0;
@@ -481,15 +511,23 @@ function draw(){
  for(const p of PL){if(p.pop<minPop||nl>90)continue;const x=sx(p.X),y=sy(p.Y);if(x<-40||x>W+40||y<-20||y>H+20)continue;const tw=ctx.measureText(p.name).width;
   if(!free(x-tw/2-4,y-20,tw+8,26))continue;nl++;
   ctx.fillStyle=C.t;ctx.beginPath();ctx.arc(x,y,2.6,0,7);ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=C.th;ctx.strokeText(p.name,x,y-11);ctx.fillText(p.name,x,y-11)}
+ ctx.font='800 11px Overpass,system-ui';let nsh=0;
+ for(const sq of shields){if(nsh>140)break;const x=sx(X[sq.mid]),y=sy(Y[sq.mid]);if(x<10||x>W-10||y<10||y>H-10)continue;
+  const nm=sq.name,num=nm.replace(/^(I-|US-|SR-|Hwy |Bus\. )/,''),w=Math.max(22,ctx.measureText(num).width+10);if(!free(x-w/2,y-9,w,18))continue;nsh++;
+  if(nm.startsWith('I-')){ctx.fillStyle='#fff';rr(x-w/2-1.5,y-10.5,w+3,21,6);ctx.fill();ctx.fillStyle='#1d4fa3';rr(x-w/2,y-9,w,18,5);ctx.fill();ctx.fillStyle='#c8102e';rr(x-w/2,y-9,w,5,3);ctx.fill();ctx.fillStyle='#fff'}
+  else if(nm.startsWith('US-')){ctx.fillStyle='#111';rr(x-w/2-1.5,y-10.5,w+3,21,6);ctx.fill();ctx.fillStyle='#fff';rr(x-w/2,y-9,w,18,5);ctx.fill();ctx.fillStyle='#111'}
+  else{ctx.fillStyle=dk?'#2b3440':'#fff';ctx.strokeStyle=dk?'#8a96a6':'#5b6675';ctx.lineWidth=1.2;rr(x-w/2,y-9,w,18,9);ctx.fill();ctx.stroke();ctx.fillStyle=dk?'#e9eef4':'#111'}
+  ctx.fillText(num,x,y+1)}
  // pins
  for(const p of pins){const x=sx(p.X),y=sy(p.Y);
-  if(p.k==='stop'){const col=p.i===0?'#0f6e43':p.i===S.trip.stops.length-1?'#c8102e':'#374151';
-   ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y-20,14,Math.PI*.8,Math.PI*2.2);ctx.lineTo(x,y);ctx.closePath();ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
-   ctx.fillStyle='#fff';ctx.font='800 14px Overpass,system-ui';ctx.fillText(p.lab,x,y-20)}
-  else{ctx.fillStyle='#fff';rr(x-15,y-15,30,30,8);ctx.fill();ctx.fillStyle=C.rt;rr(x-13,y-13,26,26,7);ctx.fill();
-   ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(x+2,y-9);ctx.lineTo(x-6,y+2);ctx.lineTo(x-1,y+2);ctx.lineTo(x-2,y+9);ctx.lineTo(x+6,y-2);ctx.lineTo(x+1,y-2);ctx.closePath();ctx.fill();
-   if(z>1100){const t=Math.round(p.e.min)+' min · '+pc(p.e.from)+'→'+pc(p.e.to);ctx.font='700 12px Overpass,system-ui';const tw=ctx.measureText(t).width+12;ctx.fillStyle=dk?'#141a21':'#fff';rr(x+18,y-11,tw,22,6);ctx.fill();ctx.fillStyle=dk?'#e9eef4':'#121820';ctx.textAlign='left';ctx.fillText(t,x+24,y);ctx.textAlign='center'}}
-  PINS.push({x,y:p.k==='stop'?y-20:y,p})}
+  const ox=x+(p.off||0);
+  if(p.k==='stop'){ctx.fillStyle=p.col;ctx.beginPath();ctx.arc(ox,y-20,14,Math.PI*.8,Math.PI*2.2);ctx.lineTo(ox,y);ctx.closePath();ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
+   ctx.fillStyle='#fff';ctx.font='800 14px Overpass,system-ui';ctx.fillText(p.lab,ox,y-20)}
+  else{ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(ox,y,15,0,7);ctx.fill();ctx.fillStyle=p.col;ctx.beginPath();ctx.arc(ox,y,13,0,7);ctx.fill();
+   ctx.fillStyle='#fff';ctx.font='800 13px Overpass,system-ui';ctx.fillText(p.lab,ox,y+1);
+   ctx.fillStyle='#facc15';ctx.beginPath();ctx.arc(ox+11,y-11,7,0,7);ctx.fill();ctx.fillStyle='#111';ctx.beginPath();ctx.moveTo(ox+12,y-16);ctx.lineTo(ox+8,y-10);ctx.lineTo(ox+11,y-10);ctx.lineTo(ox+10,y-6);ctx.lineTo(ox+14,y-12);ctx.lineTo(ox+11,y-12);ctx.closePath();ctx.fill();
+   if(z>1100){const t=pc(p.e.from)+' → '+pc(p.e.to)+' · '+hm(p.e.min);ctx.font='700 12px Overpass,system-ui';const tw=ctx.measureText(t).width+12;ctx.fillStyle=dk?'#141a21':'#fff';rr(ox+20,y-11,tw,22,6);ctx.fill();ctx.fillStyle=dk?'#e9eef4':'#121820';ctx.textAlign='left';ctx.fillText(t,ox+26,y);ctx.textAlign='center'}}
+  PINS.push({x:ox,y:p.k==='stop'?y-20:y,p})}
  const rs2=z>1500?34:26;for(const r of REPORTS){const x=sx(r.lon*R2),y=sy(mY(r.lat));if(x<-30||x>W+30||y<-30||y>H+30)continue;const im=REPIMG[r.t];if(im&&im.complete&&im.naturalWidth)ctx.drawImage(im,x-rs2/2,y-rs2/2,rs2,rs2);PINS.push({x,y,p:{k:'rep',r}})}
  if(DRV&&DRV.pos){const x=sx(DRV.pos.lon*R2),y=sy(mY(DRV.pos.lat));ctx.fillStyle='rgba(37,99,235,.18)';ctx.beginPath();ctx.arc(x,y,26,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,12,0,7);ctx.fill();ctx.fillStyle='#2563eb';ctx.beginPath();ctx.arc(x,y,9,0,7);ctx.fill()}
 }
@@ -589,12 +627,19 @@ function renderOut(refit){
   ${tr?`<div class="mut">${tr.type==='camper'?'Carrying':'Towing'} ${esc(trlLabel(tr))}: about ${Math.round((towF()-1)*100)}% more energy per mile</div>`:''}
   ${p.err?`<div class="warn">${p.err}</div>`:sv>0?`<div class="save">Charging where you stay saves ${sv} fast stop${sv>1?'s':''} and ${hm(sm)}</div>`:sm>2?`<div class="save">Charging where you stay saves ${hm(sm)} of fast charging</div>`:''}`;
  const T=S.set;
- $('itin').innerHTML=p.missing?'':p.ev.map(e=>{const dy=(p.days>1||p.off)&&e.day?`<span class="mut">${dayLab(p.off+e.day-1)}</span>`:'';
-  if(e.t==='start')return `<li><time>${clk(e.clock)}${dy}</time><div><b>Leave ${esc(e.place)}</b><span class="mut">Battery ${pc(e.soc)}</span></div></li>`;
-  if(e.t==='fast')return `<li><time>${clk(e.clock)}${dy}</time><div><b><span class="tag">${car().dc===false?'Level 2 charge':'Fast charge'}</span>${e.near?'near '+esc(e.near):'mile '+Math.round(e.mile)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · about ${hm(e.min)}${tr&&tr.type!=='camper'?' · pull-through stall':''}</span>${nearby(e.near)}</div></li>`;
-  if(e.t==='plug')return `<li><time></time><div><b><span class="tag o">Plug in</span>${esc(e.place)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} while you're there</span></div></li>`;
+ {const st=S.trip.stops,nextOf=k=>p.ev.slice(k+1).find(x=>x.t==='fast'||x.t==='arrive');let html='';
+ p.ev.forEach((e,k)=>{const dy=(p.days>1||p.off)&&e.day?`<span class="mut">${dayLab(p.off+e.day-1)}</span>`:'';
+  const num=(c,n)=>`<span class="num-b" style="background:${c}">${n}</span>`;
+  if(e.t==='start'){const L=p.legs[1];html+=`<li class="legh" style="--lc:${legCol(1)}">Leg 1 · ${esc(st[0].place)} → ${esc(st[1]?.place||'')}${L&&L.D?` · ${L.D} mi`:''}</li>`;
+   const nx=nextOf(k);html+=`<li><time>${clk(e.clock)}${dy}</time><div><b>${num('#0f6e43',e.n)}Leave ${esc(e.place)}</b><span class="mut">Battery ${pc(e.soc)}${nx?` · ${Math.round(nx.mile-e.mile)} mi to stop ${nx.n}, arriving with ${pc(nx.t==='fast'?nx.from:nx.soc)}`:''}</span></div></li>`;return}
+  if(e.t==='fast'){const nx=nextOf(k);html+=`<li><time>${clk(e.clock)}${dy}</time><div><b>${num(legCol(e.li),e.n)}${car().dc===false?'Level 2 charge':'Charge'} ${e.near?'near '+esc(e.near):'at mile '+Math.round(e.mile)}</b>
+   <span class="chg"><span>Arrive with <b>${pc(e.from)}</b></span><span>Charge to <b>${pc(e.to)}</b></span><span><b>${hm(e.min)}</b></span></span>
+   <span class="mut">${nx?`Enough for the next ${Math.round(nx.mile-e.mile)} mi to stop ${nx.n}${nx.t==='arrive'?' ('+esc(nx.place)+')':''}, arriving with ${pc(nx.t==='fast'?nx.from:nx.soc)}`:''}${trl()&&trl().type!=='camper'?' · look for a pull-through stall':''}</span>${nearby(e.near)}</div></li>`;return}
+  if(e.t==='plug'){html+=`<li><time></time><div><b><span class="tag o">Plug in</span>${esc(e.place)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} while you're there</span></div></li>`;return}
   const ok=e.soc>=e.floor-.005;
-  return `<li><time>${clk(e.clock)}${dy}</time><div><b>Arrive ${esc(e.place)}</b><span class="mut">${Math.round(e.D)} mi · battery <span class="${ok?'':'warn'}">${pc(e.soc)}</span>${e.can?' · charge here':''}${e.night&&!e.last?' · overnight':''}</span>${nearby(e.place)}</div></li>`}).join('');
+  html+=`<li><time>${clk(e.clock)}${dy}</time><div><b>${num(e.last?'#c8102e':'#374151',e.n)}Arrive ${esc(e.place)}</b><span class="mut">battery <span class="${ok?'':'warn'}">${pc(e.soc)}</span>${e.can?' · you can charge here':''}${e.night&&!e.last?' · overnight':''}</span>${nearby(e.place)}</div></li>`;
+  if(!e.last&&st[e.li+1]){const L=p.legs[e.li+1];html+=`<li class="legh" style="--lc:${legCol(e.li+1)}">Leg ${e.li+1} · ${esc(e.place)} → ${esc(st[e.li+1].place||'')}${L&&L.D?` · ${L.D} mi`:''}</li>`}});
+ $('itin').innerHTML=p.missing?'':html}
  // directions
  const SS=p.missing?[]:steps(p),items=[];
  SS.forEach(s=>items.push({m:s.start,h:`<li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M6 11l6-6 6 6"/></svg></span><div>${roadTag(s.name)} ${s.dir}</div><span class="num mut">${Math.round(s.mi)} mi</span></li>`}));
@@ -608,6 +653,7 @@ function renderOut(refit){
   const best=ok.slice().sort((a,b)=>a.p.road-b.p.road||a.p.cost-b.p.cost)[0],cheap=ok.slice().sort((a,b)=>a.p.cost-b.p.cost)[0];
   $('pick').textContent=!best?'Add your stops to compare.':S.cars.length<2?'Add another car in Garage to compare.':`Take the ${best.c.name}${best.p.nFast?` (${best.p.nFast} fast stop${best.p.nFast>1?'s':''})`:', no fast stops'}${cheap&&cheap!==best?`. The ${cheap.c.name} is about $${Math.round(best.p.cost-cheap.p.cost)} cheaper.`:'.'}`;
   $('cmp').innerHTML=`<thead><tr><th>Car</th><th class="n">Time</th><th class="n">Stops</th><th class="n">Cost</th><th class="n">Lowest</th></tr></thead><tbody>`+all.map(({c,p})=>`<tr class="${best&&c===best.c?'best':''}"><td>${esc(c.name)}</td><td class="n num">${hm(p.road)}</td><td class="n num">${p.nFast}</td><td class="n num">$${Math.round(p.cost)}</td><td class="n num">${pc(p.low)}</td></tr>`).join('')+'</tbody>'}
+ if(!p.missing)document.querySelectorAll('#trip .dot').forEach((d,i)=>{const e=i===0?p.ev[0]:p.ev.find(x=>x.t==='arrive'&&x.li===i);if(e)d.textContent=e.n});
  drawChart();save();if(refit)fitRoute();else req();
 }
 
@@ -785,7 +831,7 @@ async function get(url,prog){const r=await fetch(url);if(!r.ok)throw new Error(u
 let got=[0,0];const pr=()=>{$('lp').textContent=`Loading highway map… ${((got[0]+got[1])/1048576).toFixed(1)} MB`};
 get('cars.json',()=>{}).then(c=>{CARS=c;fillPick()}).catch(()=>{$('mk').innerHTML='<option>Models could not load</option>'});
 Promise.all([get('base.json',n=>{got[0]=n;pr()}),get('net.json',n=>{got[1]=n;pr()})]).then(([b,net])=>{
- BASE={L:b.l.map(rg=>({x:rg.map(p=>p[0]/1000*R2),y:rg.map(p=>mY(p[1]/1000))})),B:b.b.map(l=>({x:l.map(p=>p[0]/1000*R2),y:l.map(p=>mY(p[1]/1000))})),S:b.s.map(s=>({n:s[0],x:s[1]/1000*R2,y:mY(s[2]/1000)}))};
+ BASE={C:(b.c||[]).map(l=>({x:l.map(p=>p[0]/1000*R2),y:l.map(p=>mY(p[1]/1000))})),L:b.l.map(rg=>({x:rg.map(p=>p[0]/1000*R2),y:rg.map(p=>mY(p[1]/1000))})),B:b.b.map(l=>({x:l.map(p=>p[0]/1000*R2),y:l.map(p=>mY(p[1]/1000))})),S:b.s.map(s=>({n:s[0],x:s[1]/1000*R2,y:mY(s[2]/1000)}))};
  build(net);ready=true;S.trip.stops.forEach(resolve);renderEditors();renderOut(true);
  const ld=$('load');ld.style.opacity=0;setTimeout(()=>ld.remove(),350);
 }).catch(err=>{$('lp').textContent='The map could not load. Reload to try again.'});
