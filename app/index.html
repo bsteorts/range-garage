@@ -117,7 +117,7 @@ h2{font-size:18px;font-weight:800;margin:20px 0 8px;line-height:1.2}
 </style>
 <button id="showP" aria-label="Show planner"><svg width="22" height="22" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2563eb"/><path d="M18 5 9 18h6l-2 9 10-14h-6z" fill="#fff"/></svg><span id="showPt">Show planner</span></button>
 <div id="carM" role="dialog" aria-label="Choose your car"><div class="box">
-  <h3 id="cTitle">Choose your car</h3>
+  <h3 id="cTitle">Choose your vehicle</h3>
   <label class="f">Make<select id="mk"></select></label>
   <label class="f">Model<select id="md"></select></label>
   <label class="f">Trim<select id="vr"></select></label>
@@ -319,7 +319,7 @@ const PCT=rng(5,100,5),pf=x=>x+'%';
 const NICK=['','My car',"Partner's car",'Daily driver','Road-trip car','Tow vehicle','Work truck','Second car','Teen driver'];
 const TNICK=['','Our camper','Our boat','Work trailer','Toy hauler','Weekend trailer','Rental trailer'];
 const carSpec=c=>c.gross?c.gross+' kWh battery':c.kwh?'about '+Math.round(c.kwh)+' kWh battery':'';
-const carMore=c=>[c.drive||'',c.epa?'EPA range '+c.epa+' mi':'',c.kw?'fast charging up to '+c.kw+' kW, 10–80% in about '+t1080(c)+' min':''].filter(Boolean).join(' · ');
+const carMore=c=>[c.drive||'',c.epa?'EPA range '+c.epa+' mi':'',c.kw?(c.dc===false?'Level 2 charging only, 10–80% in about '+t1080(c)+' min':'fast charging up to '+c.kw+' kW, 10–80% in about '+t1080(c)+' min'):''].filter(Boolean).join(' · ');
 const carLabel=c=>(c.nick?c.nick+' · ':'')+c.name,trlLabel=t=>t.nick||t.name;
 const BOLT='<svg viewBox="0 0 16 16"><path d="M9 1 3 9h4l-1 6 6-8H8z" fill="currentColor"/></svg>';
 
@@ -514,7 +514,7 @@ function tap(x,y){const pop=$('pop');let hit=null;
  if(!hit){pop.style.display='none';return}
  const P=hit.p;let h='';
  if(P.k==='rep'){const r=P.r;h=`<div style="display:flex;gap:10px;align-items:center">${repSVG(r.t,40)}<div><b>${esc(REPm[r.t][1])}</b><span class="mut">Reported ${ago(r.at)}${r.mine?' by you':' by a driver'}</span></div></div>${r.mine?`<button class="btn" data-unrep="${esc(r.id)}" style="margin-top:8px">Remove my report</button>`:''}`}
- else if(P.k==='fast'){const e=P.e;h=`<b><span class="tag">${BOLT.replace('<svg','<svg width="11" height="11"')} Fast charge</span></b><b>${e.near?'Near '+esc(e.near):'Mile '+Math.round(e.mile)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · about ${hm(e.min)} · ${clk(e.clock)}</span>${trl()&&trl().type!=='camper'?'<span class="mut">Look for a pull-through stall</span>':''}${nearby(e.near)}`}
+ else if(P.k==='fast'){const e=P.e;h=`<b><span class="tag">${BOLT.replace('<svg','<svg width="11" height="11"')} ${car().dc===false?'Level 2 charge':'Fast charge'}</span></b><b>${e.near?'Near '+esc(e.near):'Mile '+Math.round(e.mile)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · about ${hm(e.min)} · ${clk(e.clock)}</span>${trl()&&trl().type!=='camper'?'<span class="mut">Look for a pull-through stall</span>':''}${nearby(e.near)}`}
  else{const s=S.trip.stops[P.i],a=PLAN.ev.find(e=>e.t==='arrive'&&e.place===s.place);h=`<b>${esc(s.place)}</b><span class="mut">${P.i===0?'Start · leaving with '+(s.soc||100)+'%':(a?'Arrive '+clk(a.clock)+' · battery '+pc(a.soc):'')}${s.charge&&P.i?' · can charge here':''}</span>${nearby(s.place)}`}
  pop.innerHTML=h;pop.style.display='block';const r=pop.getBoundingClientRect();pop.style.left=Math.max(8,Math.min(innerWidth-r.width-8,x-r.width/2))+'px';pop.style.top=Math.max(8,y-r.height-30)+'px';
 }
@@ -577,7 +577,7 @@ function renderEditors(){
 
 function renderOut(refit){
  const cr=car(),tr=trl();
- $('mycar').innerHTML=`<div class="mc"><div><span class="mut">Your car</span><b>${esc(carLabel(cr))}</b><span class="mut">${carSpec(cr)}</span></div><button class="btn" id="chgCar">Change</button></div>`+
+ $('mycar').innerHTML=`<div class="mc"><div><span class="mut">Your vehicle</span><b>${esc(carLabel(cr))}</b><span class="mut">${carSpec(cr)}</span></div><button class="btn" id="chgCar">Change</button></div>`+
   (plus()&&S.cars.length>1?`<div class="chips2">${S.cars.map(c=>`<button class="pill" data-sel="${c.id}" aria-pressed="${c.id===cr.id}">${esc(c.nick||c.name)}</button>`).join('')}</div>`:'')+
   (!plus()&&S.cars.length>1?`<p class="mut" style="margin:6px 0 0">Switching between your ${S.cars.length} cars is part of Plus. <button class="linkb" data-plan="plus">Preview Plus</button></p>`:'');
  $('tow').innerHTML=`<option value="">None</option>`+S.trailers.map(t=>{const on=AT().includes(t);return `<option value="${t.id}" ${on?'':'disabled'} ${on&&t.id===S.trip.trailer?'selected':''}>${esc(trlLabel(t))} (${Number(t.lb).toLocaleString()} lb)${on?'':' · Plus'}</option>`}).join('');
@@ -585,20 +585,20 @@ function renderOut(refit){
  const fin=p.ev[p.ev.length-1],sv=base.nFast-p.nFast,sm=base.road-p.road;
  $('eta').innerHTML=p.missing?`<div class="big">${ready?'Add your stops':'Loading map…'}</div><div class="mut">Type a city for each stop and pick it from the list.</div>`:
   `<div class="mut" style="font-weight:700">${p.now?'If you leave now, '+clk(p.ev[0].clock):'Leaving '+dayLab(p.off)+' at '+clk(p.ev[0].clock)}</div><div class="big num">Arrive ${(p.off+fin.day-1)?dayLab(p.off+fin.day-1)+' ':''}${clk(fin.clock)}</div>
-  <div class="sub"><span class="num">${Math.round(p.miles)} mi</span><span class="num">${hm(p.road)} on the road</span><span>${p.nFast} fast stop${p.nFast===1?'':'s'}</span><span class="num">$${Math.round(p.cost)}</span><span>arrive ${pc(fin.soc)}</span></div>
+  <div class="sub"><span class="num">${Math.round(p.miles)} mi</span><span class="num">${hm(p.road)} on the road</span><span>${p.nFast} ${cr.dc===false?'charging':'fast'} stop${p.nFast===1?'':'s'}</span><span class="num">$${Math.round(p.cost)}</span><span>arrive ${pc(fin.soc)}</span></div>
   ${tr?`<div class="mut">${tr.type==='camper'?'Carrying':'Towing'} ${esc(trlLabel(tr))}: about ${Math.round((towF()-1)*100)}% more energy per mile</div>`:''}
   ${p.err?`<div class="warn">${p.err}</div>`:sv>0?`<div class="save">Charging where you stay saves ${sv} fast stop${sv>1?'s':''} and ${hm(sm)}</div>`:sm>2?`<div class="save">Charging where you stay saves ${hm(sm)} of fast charging</div>`:''}`;
  const T=S.set;
  $('itin').innerHTML=p.missing?'':p.ev.map(e=>{const dy=(p.days>1||p.off)&&e.day?`<span class="mut">${dayLab(p.off+e.day-1)}</span>`:'';
   if(e.t==='start')return `<li><time>${clk(e.clock)}${dy}</time><div><b>Leave ${esc(e.place)}</b><span class="mut">Battery ${pc(e.soc)}</span></div></li>`;
-  if(e.t==='fast')return `<li><time>${clk(e.clock)}${dy}</time><div><b><span class="tag">Fast charge</span>${e.near?'near '+esc(e.near):'mile '+Math.round(e.mile)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · about ${hm(e.min)}${tr&&tr.type!=='camper'?' · pull-through stall':''}</span>${nearby(e.near)}</div></li>`;
+  if(e.t==='fast')return `<li><time>${clk(e.clock)}${dy}</time><div><b><span class="tag">${car().dc===false?'Level 2 charge':'Fast charge'}</span>${e.near?'near '+esc(e.near):'mile '+Math.round(e.mile)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · about ${hm(e.min)}${tr&&tr.type!=='camper'?' · pull-through stall':''}</span>${nearby(e.near)}</div></li>`;
   if(e.t==='plug')return `<li><time></time><div><b><span class="tag o">Plug in</span>${esc(e.place)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} while you're there</span></div></li>`;
   const ok=e.soc>=e.floor-.005;
   return `<li><time>${clk(e.clock)}${dy}</time><div><b>Arrive ${esc(e.place)}</b><span class="mut">${Math.round(e.D)} mi · battery <span class="${ok?'':'warn'}">${pc(e.soc)}</span>${e.can?' · charge here':''}${e.night&&!e.last?' · overnight':''}</span>${nearby(e.place)}</div></li>`}).join('');
  // directions
  const SS=p.missing?[]:steps(p),items=[];
  SS.forEach(s=>items.push({m:s.start,h:`<li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M6 11l6-6 6 6"/></svg></span><div>${roadTag(s.name)} ${s.dir}</div><span class="num mut">${Math.round(s.mi)} mi</span></li>`}));
- p.ev.forEach(e=>{if(e.t==='fast')items.push({m:e.mile+.01,h:`<li><span class="ic c">${BOLT}</span><div><b>Charge ${e.near?'near '+esc(e.near):''}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · ${hm(e.min)}</span></div><span class="num mut">${clk(e.clock)}</span></li>`});
+ p.ev.forEach(e=>{if(e.t==='fast')items.push({m:e.mile+.01,h:`<li><span class="ic c">${BOLT}</span><div><b>${car().dc===false?'Level 2 charge':'Charge'} ${e.near?'near '+esc(e.near):''}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · ${hm(e.min)}</span></div><span class="num mut">${clk(e.clock)}</span></li>`});
   if(e.t==='arrive')items.push({m:e.mile-1e-4,h:`<li><span class="ic a"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></span><div><b>Arrive ${esc(e.place)}</b><span class="mut">battery ${pc(e.soc)}</span></div><span class="num mut">${clk(e.clock)}</span></li>`})});
  items.sort((a,b)=>a.m-b.m);$('steps').innerHTML=items.map(i=>i.h).join('')||'<li class="mut">Add stops to see directions.</li>';
  PLAN.steps=SS;buildTrack();computeAhead();
@@ -752,15 +752,15 @@ function showSpec(){const m=CARS[+$('vr').value];
  $('cspec').innerHTML=[[m[9]?m[9]+' kWh':'About '+Math.round(m[6])+' kWh',m[9]?(m[6]<m[9]?m[6]+' kWh usable':'Battery'):'Battery (estimated)'],[m[5]+' mi','EPA range'],[m[4],'Drivetrain'],['Up to '+m[8]+' kW','Fast charging, 10–80% in about '+t1080({kw:m[8],kwh:m[6],t1080:m[12]})+' min'+(m[12]?' (official)':'')]].map(([a,b])=>`<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join('');
  $('cnote').textContent=`About ${Math.round(m[6]*m[7])} mi on the highway at 65 mph in mild weather.`+(m[11]?` Sold as: ${m[11]}.`:'')}
 function openCarM(mode){carMode=mode;const c=car();PRE=mode==='replace'&&c?{y:c.year,mk:c.make,md:c.base,trim:c.trim,tl:c.tl}:{};
- $('cTitle').textContent=mode==='replace'?'Change your car':'Add a car';$('cAdd').style.display=plus()&&mode==='replace'?'':'none';$('cUse').textContent=mode==='replace'?'Use this car':'Add this car';
+ $('cTitle').textContent=mode==='replace'?'Change your vehicle':'Add a vehicle';$('cAdd').style.display=plus()&&mode==='replace'?'':'none';$('cUse').textContent=mode==='replace'?'Use this car':'Add this car';
  fillPick();$('carM').classList.add('on')}
 function useCar(asNew){const m=CARS[+$('vr').value],custom=$('mk').value==='custom';if(!m&&!custom)return;
  const cur=car(),add=asNew||carMode==='add',id=add?uid():cur.id;
- const nc=custom?{id,name:'My EV',kwh:80,eff:3,kw:200,est:1}:{id,name:`${m[2]} ${m[0]} ${m[1]} ${m[13]}`,year:m[2],make:m[0],base:m[1],trim:m[3],tl:m[13],alias:'',drive:m[4],epa:m[5],kwh:m[6],eff:m[7],kw:m[8],gross:m[9],est:m[10],t1080:m[12]||0};
+ const nc=custom?{id,name:'My EV',kwh:80,eff:3,kw:200,est:1}:{id,name:`${m[2]} ${m[0]} ${m[1]}${m[13]===m[1]?'':' '+m[13]}`,year:m[2],make:m[0],base:m[1],trim:m[3],tl:m[13],alias:'',drive:m[4],epa:m[5],kwh:m[6],eff:m[7],kw:m[8],gross:m[9],est:m[10],t1080:m[12]||0,body:m[14],dc:m[15]!==0};
  if(!add){nc.nick=cur.nick;S.cars[S.cars.indexOf(cur)]=nc}else if(plus()||!S.cars.length)S.cars.push(nc);else S.cars[0]=nc;
  S.sel=id;$('carM').classList.remove('on');renderEditors();renderOut(true);toast(nc.name+' selected')}
 $('carM').addEventListener('click',e=>{if(e.target.id==='carM')$('carM').classList.remove('on')});
-let allBody='All';const BODIES=[['All','All'],['Car','Cars'],['SUV','SUVs'],['Pickup','Pickups'],['Van','Vans'],['Wagon','Wagons']];
+let allBody='All';const BODIES=[['All','All'],['Car','Cars'],['SUV','SUVs'],['Pickup','Pickups'],['Van','Vans'],['Wagon','Wagons'],['Motorcycle','Motorcycles']];
 function renderAll(){if(!CARS.length)return;const ix=CARS.map((c,i)=>i).filter(i=>allBody==='All'||CARS[i][14]===allBody);
  $('allF').innerHTML=BODIES.map(([k,l])=>`<button class="pill" data-ab="${k}" aria-pressed="${allBody===k}">${l}</button>`).join('');
  const mk={};ix.forEach(i=>{const c=CARS[i];(mk[c[0]]=mk[c[0]]||new Set()).add(c[1])});

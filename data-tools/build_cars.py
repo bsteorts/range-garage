@@ -304,6 +304,14 @@ for y in (2025,2026): rows2.append(man('Ram','ProMaster EV',y,'Cargo Van','FWD',
 for y in (2024,2025,2026):
     rows2.append(man('Rivian','Commercial Van',y,'Delivery 500','FWD',161,100,100,'Van'))
     rows2.append(man('Rivian','Commercial Van',y,'Delivery 700','FWD',160,100,100,'Van'))
+# LiveWire motorcycles (SAE J2982 ranges; planner uses ~65 mph highway range)
+def moto(make,model,y,r65,usable,gross,kwp,t,dc):
+    return [make,model,y,model,'RWD',r65,usable,round(r65/usable,2),kwp,gross,0,'',t,model,'Motorcycle',dc]
+for y in (2020,2021): rows2.append(moto('Harley-Davidson','LiveWire',y,78,14,15.5,25,0,1))
+for y in (2022,2023,2024,2025): rows2.append(moto('LiveWire','LiveWire ONE',y,78,14,15.4,25,0,1))
+for y in (2024,2025,2026): rows2.append(moto('LiveWire','S2 Del Mar',y,50,10,10.5,6,91,0))
+for y in (2024,2025,2026): rows2.append(moto('LiveWire','S2 Mulholland',y,52,10,10.5,6,91,0))
+for y in (2025,2026): rows2.append(moto('LiveWire','S2 Alpinista',y,51,10,10.5,6,91,0))
 # drive in name when a model-year mixes drivetrains; merge duplicates (keep best range)
 import collections as _c
 drives=_c.defaultdict(set)
