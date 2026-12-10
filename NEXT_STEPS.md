@@ -53,7 +53,15 @@ Still open:
   maxheight as a hard limit.
 - Trailer heights default to typical values per type; users should set theirs.
 
-## 3. Other ideas
+## 3. Address search
+**Done on branch `address-search`:** any US address through the viewer's Mapbox connector, plus coordinates.
+Still open:
+- TomTom Maps connector as a second source (wanted, but not connected in the session that built this).
+- Viewers without Mapbox only get city names. A phone app could call a geocoder directly.
+- Routing covers only the US, Canada and Mexico highway map; addresses are snapped to the nearest highway node,
+  so the last few miles to a street address are estimated (straight line × 1.25).
+
+## 4. Other ideas
 - Live charger availability: needs a live feed (OCPI feeds from networks, or a commercial API).
 - Phone app with live GPS navigation and a street-level map.
 - Gas, hybrid and diesel vehicles (planned for March).

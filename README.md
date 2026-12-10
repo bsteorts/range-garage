@@ -9,6 +9,7 @@ A map-first EV road-trip planner for households with more than one EV, and for t
 - Charging stops planned from battery size, efficiency, charging curve, weather, speed and trailer
 - Car picker by year, make, model and trim: every EPA-rated EV for 2024 to 2027 (1,166 versions), with manufacturer battery sizes where published, marketing trim names for popular models, peak DC kW and official 10–80% times where known
 - Leave now or pick a day and time up to a week ahead; itinerary shows the day and time of every charge stop
+- Address search for every stop: suggestions as you type for any US street address, business or place, through the viewer's Mapbox connector (Claude artifacts can't call outside sites directly, so the page asks Mapbox through Claude). Without the connector, city and town names in the US, Canada and Mexico still autocomplete, and you can paste coordinates such as `36.6, -121.9`. Stops outside the highway map get a clear "can't route there yet" message
 - Bottom sheet you can drag (peek, half, full) on phones; hideable side panel on desktop
 - Trailers: 14 types with weight and length; towing energy model
 - Free tier (1 car, 1 trailer) and Plus preview (more cars and trailers, car comparison)
@@ -49,6 +50,10 @@ Then open http://localhost:8000. Opening the file directly won't work, because t
 | `data-tools/build_base.js` | Builds `base.json` from us-atlas |
 
 \* Highway efficiency is set so a full battery gives about 92% of EPA range at 65 mph. Where no battery size is published, usable kWh = EPA range × combined kWh/100 mi × 0.89. Charging uses a typical curve capped at the car's peak kW, scaled to the official 10–80% time when one is published.
+
+## Address search (Mapbox connector)
+
+The artifact declares the `mcp` capability for the Mapbox connector's `search_and_geocode_tool` (US only, `country: ['US']`, biased to the map's center, auto-complete on, results cached 10 minutes). Each viewer needs Mapbox connected in claude.ai and approves its use the first time. Anyone else gets the offline city list. The connector answers in text; `parseMB` reads the name, address and coordinates from it (and also accepts GeoJSON if the connector starts returning structured data).
 
 ## Shared reports
 
