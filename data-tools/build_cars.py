@@ -42,10 +42,10 @@ def spec(make,base,model,year,rng):
         return None
     if make=='Lucid' and 'air' in b:
         if 'sapphire' in m: return (118,118)
-        if 'grand touring' in m: return (112,112)
+        if 'grand touring' in m or 'g touring' in m: return (112,112)
         if 'touring' in m: return (92,92)
         if 'pure' in m: return (84,84)
-    if make=='Volkswagen' and 'id.4' in b.replace(' ',''): return (62,58) if 'standard' in m else (82,77)
+    if make=='Volkswagen' and 'id.4' in b.replace(' ',''): return (62,58) if ('standard' in m or rng<230) else (82,77)
     if make=='Volkswagen' and 'buzz' in b: return (91,86)
     if make=='Audi' and 'q4' in b: return (82,77)
     if make=='Audi' and ('q6' in b or 'a6' in b): return (100,94.9)
@@ -131,8 +131,76 @@ for x in rows:
     eff=round(.92*rng/usable,2)
     key=(make,base,yr,mdl,DR(x['drive']),int(rng))
     out[key]=[make,base,yr,mdl,DR(x['drive']),int(rng),usable,eff,kw(make,base,mdl,usable,rng,yr),gross,est,alias(make,base,mdl,rng),t1080(make,base,mdl,yr,rng)]
-L=sorted(out.values(),key=lambda r:(r[0],r[1],-r[2],r[3],-r[5]))
+# ---- simple display names: [.., 13 trim label]
+RENAME={('GMC','Sierra'):'Sierra EV',('Chevrolet','Silverado'):'Silverado EV',('Chevrolet','Equinox'):'Equinox EV',('Chevrolet','Blazer'):'Blazer EV'}
+import re as _re
+def clean(t):
+    t=_re.sub(r'\(?\s*\d+(\.\d+)?\s*kW\s*(Charger|Chgr|charger)\s*\)?','',t)
+    t=_re.sub(r'\(?(\d\d)\s*-?\s*(inch|in\.?|in)\s*(alloy|steel)?\s*(Wheels|wheels|Wheel)?\)?',lambda m:'('+m.group(1)+'-inch '+((m.group(3)+' ') if m.group(3) else '')+'wheels)',t)
+    t=_re.sub(r'\(energy capacity[^)]*\)','',t)
+    t=_re.sub(r'\b(\d{3})/(\d{2})[A-Z]*R(\d{2})\b[^)]*','',t)
+    t=_re.sub(r'All-Season \(M\+S\)|Aero-Design wheel \(\d+/\d+\)|\bwith\s*(?=\()','',t)
+    t=t.replace('wheels)AT)','wheels, all-terrain tires)').replace('wheels) AT)','wheels, all-terrain tires)').replace('wheels)UHP)','wheels, performance tires)').replace('wheels) UHP)','wheels, performance tires)')
+    t=t.replace('Perf Battery Plus','Performance Battery Plus').replace('G Touring','Grand Touring')
+    def _wt(m):
+        x=m.group(2).strip().strip(',').strip()
+        x=_re.sub(r'(?i)^tires?$','',x).replace(' Tires','').replace(' tires','').strip()
+        return '('+m.group(1)+'-inch wheels'+(', '+x.lower()+' tires' if x else '')+')'
+    t=_re.sub(r'\((\d\d)-inch wheels\)\s*([^()]*?)\)',_wt,t)
+    t=_re.sub(r'(\S)\(',r'\1 (',t)
+    t=_re.sub(r'^EV\s+','',t.strip())
+    words=[]
+    for w in t.split():
+        if w.isupper() and len(w)>4 and w not in('AWD','RWD','FWD','4WD','GT-LINE','XRT','EQ') and not any(ch.isdigit() for ch in w): w=w.title()
+        words.append(w)
+    t=' '.join(words).replace('V Series','V-Series').replace('( ','(').replace(' )',')').replace('()','')
+    t=_re.sub(r'\)(?=[A-Za-z])',') ',t).replace(', - tires','').replace(', -','')
+    return _re.sub(r'\s+',' ',t).strip(' -,')
+def trim_label(r):
+    t=r[3]
+    for pre in (r[1]+' ',RENAME.get((r[0],r[1]),'@@')+' ',r[1].replace('-',' ')+' '):
+        if t.lower().startswith(pre.lower()): t=t[len(pre):]
+    t=clean(t)
+    if not t or t.lower()==r[1].lower(): t='Base'
+    return t
+rows2=[]
+for r in out.values():
+    r=r+[trim_label(r)]
+    if r[0]=='Kia' and r[1]=='EV9':
+        m=r[3].lower()
+        if 'gt-line' in m: r[13]='GT-Line'
+        elif 'ev9 gt' in m: r[13]='GT'
+        elif 'standard' in m: r[13]='Light'
+        elif 'long range rwd' in m: r[13]='Light Long Range'
+        elif 'long range awd' in m:
+            rows2.append(r[:13]+['Wind']);r=r[:13]+['Land']
+        r[11]=''
+    if r[0]=='GMC' and r[1]=='Sierra': continue   # replaced below with GMC's real trims
+    r[1]=RENAME.get((r[0],r[1]),r[1])
+    rows2.append(r)
+def gm(year,trim,rng,pack,kwp):
+    g,u={'std':(120,119),'ext':(170,170),'max':(205,205)}[pack]
+    return ['GMC','Sierra EV',year,'Sierra EV '+trim,'4WD',rng,u,round(.92*rng/u,2),kwp,g,0,'',0,trim]
+SIERRA={2024:[('Denali Edition 1 Max Range',440,'max',350)],
+ 2025:[('Denali Extended Range',390,'ext',350),('Denali Max Range',440,'max',350)],
+ 2026:[('Elevation Standard Range',283,'std',220),('Elevation Extended Range',410,'ext',300),('AT4 Extended Range',385,'ext',350),('AT4 Max Range',478,'max',350),('Denali Standard Range',283,'std',220),('Denali Extended Range',385,'ext',350),('Denali Max Range',478,'max',350)],
+ 2027:[('Elevation Standard Range',283,'std',220),('Elevation Extended Range',396,'ext',300),('AT4 Extended Range',396,'ext',350),('AT4 Max Range',478,'max',350),('Denali Extended Range',396,'ext',350),('Denali Max Range',478,'max',350)]}
+for y,lst in SIERRA.items():
+    for t,rg,pk,k in lst: rows2.append(gm(y,t,rg,pk,k))
+# drive in name when a model-year mixes drivetrains; merge duplicates (keep best range)
+import collections as _c
+drives=_c.defaultdict(set)
+for r in rows2: drives[(r[0],r[1],r[2])].add(r[4])
+best={}
+for r in rows2:
+    lab=r[13]
+    if (r[0],r[1]) not in (('Kia','EV9'),('GMC','Sierra EV')) and len(drives[(r[0],r[1],r[2])])>1 and not _re.search(r'\b(AWD|RWD|FWD|4WD|e-4ORCE|4motion|xDrive|Dual|Tri|Quad|Performance)\b',lab,_re.I): lab=(lab+' '+r[4]) if lab!='Base' else r[4]
+    r[13]=lab
+    k=(r[0],r[1],r[2],lab.lower(),r[9] or round(r[6]/5))
+    if k not in best or r[5]>best[k][5]: best[k]=r
+rows2=list(best.values())
+L=sorted(rows2,key=lambda r:(r[0],r[1],-r[2],r[13]))
 json.dump(L,open(sys.argv[2],'w'),separators=(',',':'))
 print(len(L),'with published battery',sum(1 for r in L if not r[10]))
 for r in L:
-    if (r[1] in('Sierra','EV9') and r[2]==2026): print(r)
+    if (r[1] in('Sierra EV','EV9') and r[2]==2026): print(r[13],r[9],r[5],r[8])

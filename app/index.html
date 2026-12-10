@@ -112,9 +112,9 @@ h2{font-size:18px;font-weight:800;margin:20px 0 8px;line-height:1.2}
   <h3 id="cTitle">Choose your car</h3>
   <div class="row"><label class="f">Year<select id="cy"></select></label><label class="f">Make<select id="mk"></select></label></div>
   <label class="f">Model<select id="md"></select></label>
-  <label class="f">Trim, battery and drivetrain<select id="vr"></select></label>
-  <div class="spec" id="cspec"></div>
-  <span class="mut" id="cnote"></span>
+  <label class="f">Trim and battery<select id="vr"></select></label>
+  <div class="spec" id="cspec" hidden></div>
+  <span class="mut" id="cnote" hidden></span>
   <div class="macts"><button class="btn pri" id="cUse">Use this car</button><button class="btn" id="cAdd">Add as another car</button><button class="btn" id="cX">Cancel</button></div>
   <span class="mut" id="mcount"></span>
 </div></div>
@@ -302,20 +302,21 @@ function opts(vals,cur,fmt){cur=cur===''||cur==null?cur:+cur;const v=vals.slice(
 const PCT=rng(5,100,5),pf=x=>x+'%';
 const NICK=['','My car',"Partner's car",'Daily driver','Road-trip car','Tow vehicle','Work truck','Second car','Teen driver'];
 const TNICK=['','Our camper','Our boat','Work trailer','Toy hauler','Weekend trailer','Rental trailer'];
-const carSpec=c=>[c.alias?esc(c.alias):'',c.drive||'',c.gross?c.gross+' kWh battery':c.kwh?'about '+Math.round(c.kwh)+' kWh battery (estimated)':'',c.epa?'EPA '+c.epa+' mi':'',c.kw?'fast charging up to '+c.kw+' kW, 10–80% in about '+t1080(c)+' min':''].filter(Boolean).join(' · ');
+const carSpec=c=>c.gross?c.gross+' kWh battery':c.kwh?'about '+Math.round(c.kwh)+' kWh battery':'';
+const carMore=c=>[c.drive||'',c.epa?'EPA range '+c.epa+' mi':'',c.kw?'fast charging up to '+c.kw+' kW, 10–80% in about '+t1080(c)+' min':''].filter(Boolean).join(' · ');
 const carLabel=c=>(c.nick?c.nick+' · ':'')+c.name,trlLabel=t=>t.nick||t.name;
 const BOLT='<svg viewBox="0 0 16 16"><path d="M9 1 3 9h4l-1 6 6-8H8z" fill="currentColor"/></svg>';
 
 /* ---------- state ---------- */
-const CAR_SIERRA={id:'c-sierra',name:'2026 GMC Sierra EV Std Range (11kW Charger)',year:2026,make:'GMC',base:'Sierra',trim:'Sierra EV Std Range (11kW Charger)',alias:'Elevation or Denali, Standard Range',drive:'4WD',epa:283,kwh:119,eff:2.19,kw:220,gross:120,est:0};
-const CAR_EV9={id:'c-ev9',name:'2026 Kia EV9 Long Range RWD',year:2026,make:'Kia',base:'EV9',trim:'EV9 Long Range RWD',alias:'Light Long Range',drive:'RWD',epa:305,kwh:96,eff:2.92,kw:210,gross:99.8,est:0,t1080:24};
+const CAR_SIERRA={id:'c-sierra',name:'2026 GMC Sierra EV Elevation Standard Range',year:2026,make:'GMC',base:'Sierra EV',trim:'Sierra EV Elevation Standard Range',tl:'Elevation Standard Range',alias:'',drive:'4WD',epa:283,kwh:119,eff:2.19,kw:220,gross:120,est:0};
+const CAR_EV9={id:'c-ev9',name:'2026 Kia EV9 Light Long Range',year:2026,make:'Kia',base:'EV9',trim:'EV9 Long Range RWD',tl:'Light Long Range',alias:'',drive:'RWD',epa:305,kwh:96,eff:2.92,kw:210,gross:99.8,est:0,t1080:24};
 const DEF={plan:'free',cars:[CAR_SIERRA,CAR_EV9],sel:'c-sierra',
  trailers:[{id:'tt1',name:'Our travel trailer',type:'travel',lb:6500,ft:26}],
  trip:{leave:'08:00',trailer:'',stops:[{place:'Los Angeles, CA',soc:100},{place:'Monterey, CA',charge:true,night:true,soc:90},{place:'Los Angeles, CA',charge:true}]},
  set:{reserve:10,low:5,buffer:20,max:80,charger:350,speed:65,weather:'mild',home:0.30,fast:0.52}};
 let S;try{S=JSON.parse(localStorage.getItem('rangeGarage.v1'))}catch(e){}
 if(!S||!S.cars||!S.trip)S=structuredClone(DEF);
-S.cars=S.cars.map(c=>c.id==='sierra'?{...CAR_SIERRA}:c.id==='ev9'?{...CAR_EV9}:c);S.cars.forEach(c=>{if(c.id==='c-ev9'&&!c.t1080)Object.assign(c,{kw:210,t1080:24})});if(!S.trip.dep)S.trip.dep={when:'now',time:'08:00'};if(S.sel==='sierra')S.sel='c-sierra';if(S.sel==='ev9')S.sel='c-ev9';
+S.cars=S.cars.map(c=>c.id==='sierra'?{...CAR_SIERRA}:c.id==='ev9'?{...CAR_EV9}:c);S.cars=S.cars.map(c=>c.id==='c-sierra'&&!c.tl?{...CAR_SIERRA,nick:c.nick}:c.id==='c-ev9'&&!c.tl?{...CAR_EV9,nick:c.nick}:c);if(!S.trip.dep)S.trip.dep={when:'now',time:'08:00'};if(S.sel==='sierra')S.sel='c-sierra';if(S.sel==='ev9')S.sel='c-ev9';
 S.set={...DEF.set,...S.set};if(!Array.isArray(S.trailers))S.trailers=structuredClone(DEF.trailers);if(S.trip.trailer==null)S.trip.trailer='';if(!S.plan)S.plan='free';
 const save=()=>{try{localStorage.setItem('rangeGarage.v1',JSON.stringify(S))}catch(e){}};
 const plus=()=>S.plan==='plus',AC=()=>plus()?S.cars:S.cars.slice(0,1),AT=()=>plus()?S.trailers:S.trailers.slice(0,1);
@@ -542,7 +543,7 @@ function renderEditors(){
   <b>${esc(c.name)}</b><span class="mut">${carSpec(c)}</span>
   <label class="f">Nickname<select data-c="${c.id}" data-k="nick">${NICK.map(n=>`<option value="${esc(n)}" ${n===(c.nick||'')?'selected':''}>${n?esc(n):'None'}</option>`).join('')}</select></label>
   <button class="btn" data-chg="${c.id}">Change model</button>
-  <details><summary>Adjust numbers</summary><div class="row"><label class="f">Usable battery<select data-c="${c.id}" data-k="kwh">${opts(rng(30,250,5),c.kwh,x=>x+' kWh')}</select></label><label class="f">Highway efficiency<select data-c="${c.id}" data-k="eff">${opts(rng(1.2,4.6,.1),c.eff,x=>x.toFixed(2).replace(/0$/,'')+' mi/kWh')}</select></label></div>
+  <details><summary>Details and adjust numbers</summary><p class="mut" style="margin:4px 0 8px">${carMore(c)}</p><div class="row"><label class="f">Usable battery<select data-c="${c.id}" data-k="kwh">${opts(rng(30,250,5),c.kwh,x=>x+' kWh')}</select></label><label class="f">Highway efficiency<select data-c="${c.id}" data-k="eff">${opts(rng(1.2,4.6,.1),c.eff,x=>x.toFixed(2).replace(/0$/,'')+' mi/kWh')}</select></label></div>
   <label class="f">Peak fast charging<select data-c="${c.id}" data-k="kw">${opts(rng(50,500,25),c.kw,x=>x+' kW')}</select></label></details></div>`).join('');
  $('trls').innerHTML=S.trailers.length?S.trailers.map((t,i)=>`<div class="card${lk(i)}"><div class="hd"><span>${lk(i)?'Needs Plus':esc(TTm[t.type]?.[1]||'Trailer')}</span><button class="x" data-rmt="${t.id}" aria-label="Remove trailer">×</button></div>
   <label class="f">Nickname<select data-t="${t.id}" data-k="nick">${TNICK.map(n=>`<option value="${esc(n)}" ${n===(t.nick||'')?'selected':''}>${n?esc(n):'None'}</option>`).join('')}</select></label>
@@ -718,7 +719,7 @@ setReports(LOCALREP.map(x=>({...x,mine:true})));
 /* ---------- boot ---------- */
 $('ttype').innerHTML=TT.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('');
 let PRE={},carMode='replace';
-function trimLabel(c){let t=c[3];if(t.toLowerCase().startsWith(c[1].toLowerCase()+' '))t=t.slice(c[1].length+1);if(c[0]==='GMC'||c[0]==='Chevrolet')t=t.replace(/^(Sierra|Silverado) EV ?/,'');return (t||c[3])+(c[11]?' ('+c[11]+')':'')+(c[3].includes(c[4])?'':' · '+c[4])+' · '+c[5]+' mi'}
+function trimLabel(c){return c[13]+' · '+(c[9]?c[9]+' kWh':'about '+Math.round(c[6])+' kWh')}
 function fillPick(from){
  if(!CARS.length){$('mk').innerHTML='<option>Loading models…</option>';return}
  if(!from){const ys=[...new Set(CARS.map(c=>c[2]))].sort((a,b)=>b-a);$('cy').innerHTML=ys.map(y=>`<option value="${y}">${y}</option>`).join('');$('cy').value=String(ys.includes(PRE.y)?PRE.y:2026);
@@ -730,18 +731,18 @@ function fillPick(from){
  if(from!=='md'){const mds=[...new Set(CARS.filter(c=>c[2]===y&&c[0]===mk).map(c=>c[1]))].sort(),cur=from?$('md').value:PRE.md;$('md').innerHTML=mds.map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join('');if(mds.includes(cur))$('md').value=cur}
  const md=$('md').value;
  $('vr').innerHTML=CARS.map((c,i)=>c[2]===y&&c[0]===mk&&c[1]===md?`<option value="${i}">${esc(trimLabel(c))}</option>`:'').join('');
- if(!from&&PRE.trim){const k=CARS.findIndex(c=>c[2]===y&&c[0]===mk&&c[1]===md&&c[3]===PRE.trim);if(k>=0)$('vr').value=String(k)}
+ if(!from&&PRE.trim){const k=CARS.findIndex(c=>c[2]===y&&c[0]===mk&&c[1]===md&&c[3]===PRE.trim&&(!PRE.tl||c[13]===PRE.tl));if(k>=0)$('vr').value=String(k)}
  showSpec()}
 function showSpec(){const m=CARS[+$('vr').value];
  if($('mk').value==='custom'||!m){$('cspec').innerHTML='';$('cnote').textContent='Adds a car with typical numbers you can change in Garage under "Adjust numbers".';return}
  $('cspec').innerHTML=[[m[9]?m[9]+' kWh':'About '+Math.round(m[6])+' kWh',m[9]?(m[6]<m[9]?m[6]+' kWh usable':'Battery'):'Battery (estimated)'],[m[5]+' mi','EPA range'],[m[4],'Drivetrain'],['Up to '+m[8]+' kW','Fast charging, 10–80% in about '+t1080({kw:m[8],kwh:m[6],t1080:m[12]})+' min'+(m[12]?' (official)':'')]].map(([a,b])=>`<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join('');
  $('cnote').textContent=`About ${Math.round(m[6]*m[7])} mi on the highway at 65 mph in mild weather.`+(m[11]?` Sold as: ${m[11]}.`:'')}
-function openCarM(mode){carMode=mode;const c=car();PRE=mode==='replace'&&c?{y:c.year,mk:c.make,md:c.base,trim:c.trim}:{};
+function openCarM(mode){carMode=mode;const c=car();PRE=mode==='replace'&&c?{y:c.year,mk:c.make,md:c.base,trim:c.trim,tl:c.tl}:{};
  $('cTitle').textContent=mode==='replace'?'Change your car':'Add a car';$('cAdd').style.display=plus()&&mode==='replace'?'':'none';$('cUse').textContent=mode==='replace'?'Use this car':'Add this car';
  fillPick();$('carM').classList.add('on')}
 function useCar(asNew){const m=CARS[+$('vr').value],custom=$('mk').value==='custom';if(!m&&!custom)return;
  const cur=car(),add=asNew||carMode==='add',id=add?uid():cur.id;
- const nc=custom?{id,name:'My EV',kwh:80,eff:3,kw:200,est:1}:{id,name:`${m[2]} ${m[0]} ${m[3]}`,year:m[2],make:m[0],base:m[1],trim:m[3],alias:m[11],drive:m[4],epa:m[5],kwh:m[6],eff:m[7],kw:m[8],gross:m[9],est:m[10],t1080:m[12]||0};
+ const nc=custom?{id,name:'My EV',kwh:80,eff:3,kw:200,est:1}:{id,name:`${m[2]} ${m[0]} ${m[1]} ${m[13]}`,year:m[2],make:m[0],base:m[1],trim:m[3],tl:m[13],alias:'',drive:m[4],epa:m[5],kwh:m[6],eff:m[7],kw:m[8],gross:m[9],est:m[10],t1080:m[12]||0};
  if(!add){nc.nick=cur.nick;S.cars[S.cars.indexOf(cur)]=nc}else if(plus()||!S.cars.length)S.cars.push(nc);else S.cars[0]=nc;
  S.sel=id;$('carM').classList.remove('on');renderEditors();renderOut(true);toast(nc.name+' selected')}
 $('carM').addEventListener('click',e=>{if(e.target.id==='carM')$('carM').classList.remove('on')});
