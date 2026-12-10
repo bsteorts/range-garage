@@ -6,3 +6,4 @@ ne_10m_*.geojson
 *.log
 .env
 .env.*
+osm_cache/

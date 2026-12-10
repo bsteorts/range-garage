@@ -32,6 +32,28 @@ on Dec 9, 2026. Run `python3 data-tools/fetch_osm.py` when it is up to write `ap
 RV dump stations, water fill points, diesel stations (truck stops flagged), and low clearances under 15 ft.
 Fallback: Geofabrik state extracts + `osmium tags-filter` for the same tags.
 
-Then in the app:
-- Dump, water and diesel icons on the map and next to each stop.
-- Warn when a route passes a clearance lower than the selected trailer's height + 6 in, and route around it.
+**Status (Dec 9, 2026): app side done on branch `rv-towing-layers`; data not fetched yet.**
+overpass.kumi.systems answers but its database is down ("No such file ... osm3s_osm_base").
+download.geofabrik.de connections are dropped by the session's network proxy. Next session: run
+`fetch_osm.py`, or if Overpass is still down, `pip install osmium && python3 data-tools/fetch_osm_geofabrik.py`
+(tested offline on a small sample file only). Commit `app/poi.json` (check its size first; split by
+region if it's too big) and publish it with the app.
+
+Done in the app (turns on automatically when `app/poi.json` exists):
+- Dump, water and diesel icons on the map (zoomed in), nearest of each within 15 mi next to each stop.
+- Low clearances as yellow height signs (red when below the trailer + 6 in); tap for details.
+- Router skips highway-map edges within 0.35 mi of a too-low clearance tagged with the same route
+  number (e.g. ref "US 101"); falls back with a warning if there is no way around. Clearances with
+  no route number on unnamed stretches show as "check signs". Warnings in the trip summary,
+  directions and drive mode.
+
+Still open:
+- The highway map is Natural Earth (coarse). Clearances on local streets and exits aren't routed around,
+  only flagged when they look on-route. The street-level phone app should use OSM routing with
+  maxheight as a hard limit.
+- Trailer heights default to typical values per type; users should set theirs.
+
+## 3. Other ideas
+- Live charger availability: needs a live feed (OCPI feeds from networks, or a commercial API).
+- Phone app with live GPS navigation and a street-level map.
+- Gas, hybrid and diesel vehicles (planned for March).

@@ -192,6 +192,9 @@ input,select{background:var(--bg);border:1px solid var(--line);border-radius:10p
 .plug{display:inline-block;font-size:12px;font-weight:800;border:1.5px solid currentColor;border-radius:5px;padding:0 5px;margin-right:4px}.plug.fit{color:var(--green)}
 .ptb{display:inline-flex;align-items:center;gap:6px}.ptb i{font-style:normal;font-weight:800;border-radius:999px;padding:0 7px;color:#fff;font-size:12px}
 .dnote{font-size:13px;color:var(--mut);margin-top:4px}
+.clrw{margin-top:6px;padding:8px 10px;border-radius:10px;background:#fef3c7;color:#78350f;font-size:14px;font-weight:600}.clrw.bad{background:#fee2e2;color:#7f1d1d}.clrw.ok{background:#dcfce7;color:#14532d}
+.pch{display:inline-flex;align-items:center;gap:4px;font-size:13px;margin:4px 8px 0 0;color:var(--mut)}.pch img{width:18px;height:18px}
+.clrs{display:inline-block;background:#facc15;color:#111;border:2px solid #111;border-radius:4px;font-weight:800;padding:0 6px;font-size:13px}
 .nb{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:13px;margin-top:2px}.nb a{color:var(--blueT);font-weight:700;padding:3px 0}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:600}
@@ -369,16 +372,18 @@ class Heap{constructor(){this.k=[];this.v=[]}get size(){return this.k.length}
  push(v,k){const K=this.k,V=this.v;let i=K.length;K.push(k);V.push(v);while(i>0){const p=(i-1)>>1;if(K[p]<=k)break;K[i]=K[p];V[i]=V[p];i=p}K[i]=k;V[i]=v}
  pop(){const K=this.k,V=this.v,tk=K[0],tv=V[0],lk=K.pop(),lv=V.pop();const n=K.length;if(n){let i=0;while(true){let c=2*i+1;if(c>=n)break;if(c+1<n&&K[c+1]<K[c])c++;if(K[c]>=lk)break;K[i]=K[c];V[i]=V[c];i=c}K[i]=lk;V[i]=lv}return[tv,tk]}}
 const RC=new Map();
-function route(a,b){
- const key=[a.lon,a.lat,b.lon,b.lat].join();if(RC.has(key))return RC.get(key);
+function route(a,b,free){
+ const BL=free?null:blocked();if(!BL&&!free)return route(a,b,true);
+ const key=[a.lon,a.lat,b.lon,b.lat,BL?BLKK:''].join();if(RC.has(key))return RC.get(key);
  const s=snap(a.lon,a.lat),t=snap(b.lon,b.lat),n=LON.length,dist=new Float64Array(n).fill(Infinity),prev=new Int32Array(n).fill(-1),pn=new Int32Array(n),psp=new Float32Array(n),h=new Heap();
  dist[s]=0;h.push(s,0);
- while(h.size){const [u,du]=h.pop();if(u===t)break;if(du>dist[u])continue;const A=ADJ[u];for(let k=0;k<A.length;k+=4){const v=A[k],nd=du+A[k+1];if(nd<dist[v]){dist[v]=nd;prev[v]=u;pn[v]=A[k+2];psp[v]=A[k+3];h.push(v,nd)}}}
+ while(h.size){const [u,du]=h.pop();if(u===t)break;if(du>dist[u])continue;const A=ADJ[u];for(let k=0;k<A.length;k+=4){const v=A[k];if(BL&&BL.has(u*n+v))continue;const nd=du+A[k+1];if(nd<dist[v]){dist[v]=nd;prev[v]=u;pn[v]=A[k+2];psp[v]=A[k+3];h.push(v,nd)}}}
  let r=null;
  if(isFinite(dist[t])){const ids=[],nm=[],sp=[];for(let u=t;u!==-1;u=prev[u]){ids.push(u);if(u!==s){nm.push(pn[u]);sp.push(psp[u])}}ids.reverse();nm.reverse();sp.reverse();
   const lon=[a.lon,...ids.map(i=>LON[i]),b.lon],lat=[a.lat,...ids.map(i=>LAT[i]),b.lat],names=[0,...nm,0],sps=[30,...sp,30];
   const cum=[0];let hrs=0;for(let i=1;i<lon.length;i++){const d=hav(lat[i-1],lon[i-1],lat[i],lon[i])*(i===1||i===lon.length-1?1.25:1.03);cum.push(cum[i-1]+d);hrs+=d/(sps[i-1]||48)}
   r={lon,lat,X:lon.map(v=>v*R2),Y:lat.map(mY),names,cum,miles:cum[cum.length-1],hrs}}
+ if(!r&&BL){r=route(a,b,true);if(r)r={...r,noDetour:true}}
  RC.set(key,r);return r;
 }
 function pointAt(r,m){const c=r.cum;if(m<=0)return{lon:r.lon[0],lat:r.lat[0]};let lo=0,hi=c.length-1;while(hi-lo>1){const md=(lo+hi)>>1;if(c[md]<=m)lo=md;else hi=md}
@@ -411,7 +416,7 @@ function nearRoute(r,list,grid,maxOff){const out=new Map(),pad=maxOff/45;
  for(let i=1;i<r.lon.length;i++){const kx=Math.cos(r.lat[i]*R2)*69.17,ky=69.05,ax=r.lon[i-1],ay=r.lat[i-1],dx=(r.lon[i]-ax)*kx,dy=(r.lat[i]-ay)*ky,L2=dx*dx+dy*dy,seg=r.cum[i]-r.cum[i-1];
   const x0=Math.floor((Math.min(ax,r.lon[i])-pad*1.5)*4),x1=Math.floor((Math.max(ax,r.lon[i])+pad*1.5)*4),y0=Math.floor((Math.min(ay,r.lat[i])-pad)*4),y1=Math.floor((Math.max(ay,r.lat[i])+pad)*4);
   for(let cx=x0;cx<=x1;cx++)for(let cy=y0;cy<=y1;cy++){const a=grid.get(cx+','+cy);if(!a)continue;
-   for(const j of a){const q=list[j],px=(q[0]-ax)*kx,py=(q[1]-ay)*ky;let t=L2?(px*dx+py*dy)/L2:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(px-dx*t,py-dy*t);if(d>maxOff)continue;const o=out.get(j);if(!o||d<o.off)out.set(j,{off:d,m:r.cum[i-1]+seg*t})}}}
+   for(const j of a){const q=list[j],px=(q[0]-ax)*kx,py=(q[1]-ay)*ky;let t=L2?(px*dx+py*dy)/L2:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(px-dx*t,py-dy*t);if(d>maxOff)continue;const o=out.get(j);if(!o||d<o.off)out.set(j,{off:d,m:r.cum[i-1]+seg*t,i})}}}
  return out}
 /* charging candidates for one leg: real stations within 1.5 mi of the route that fit the car's plug, best one per 3 mi */
 function legCands(r,D,cr){if(!CH||cr.dc===false||!r)return null;if(r._chv!==CHV){r._ch=nearRoute(r,CH,CHG,1.5);r._chv=CHV}
@@ -439,6 +444,45 @@ function drawCh(vx0,vx1,vy0,vy1,z,dk){if(!CH||z<1400)return;const fm=fitMask(car
   else{const t=String(s[3]||'?');ctx.font='800 12px Overpass,system-ui';const w=Math.max(30,ctx.measureText(t).width+22);ctx.fillStyle='#fff';rr(x-w/2-1.5,y-11.5,w+3,23,7);ctx.fill();ctx.fillStyle=netCol(s[4]);rr(x-w/2,y-10,w,20,6);ctx.fill();
    ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(x-w/2+9,y-7);ctx.lineTo(x-w/2+4.5,y+1);ctx.lineTo(x-w/2+7.5,y+1);ctx.lineTo(x-w/2+6.5,y+7);ctx.lineTo(x-w/2+11,y-1);ctx.lineTo(x-w/2+8,y-1);ctx.closePath();ctx.fill();ctx.fillText(t,x+5,y+1)}
   ctx.globalAlpha=1;PINS.push({x,y,p:{k:'ch',j}});if(++n>5000)return false})}
+
+/* ---------- RV dump, water, diesel and low clearances: app/poi.json from data-tools/fetch_osm.py ----------
+   dump/water: [lon,lat,name] · diesel: [lon,lat,name,truck stop 1/0] · clear: [lon,lat,height_ft,ref,name,osm_id] */
+let POI=null,POIG={},POIV=0,POIF='',NODEG=null,BLK=null,BLKK='';
+const PK={dump:['RV dump station','#7c3aed','<rect x="4" y="13" width="16" height="7" rx="2" fill="#fff"/><path d="M12 3v7m-4-3 4 4 4-4" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'],
+ water:['RV water fill','#0284c7','<path d="M12 3C9.5 7.5 6.5 11 6.5 14.5a5.5 5.5 0 0 0 11 0C17.5 11 14.5 7.5 12 3z" fill="#fff"/>'],
+ diesel:['Diesel','#15803d','<rect x="5" y="4" width="9" height="16" rx="1.5" fill="#fff"/><rect x="7" y="6" width="5" height="4" fill="#15803d"/><path d="M14 8h2.5l1.5 2v7a1.5 1.5 0 0 0 3 0V9l-2-3" stroke="#fff" stroke-width="1.8" fill="none" stroke-linejoin="round"/><text x="9.5" y="17.5" font-size="6.5" font-weight="900" text-anchor="middle" fill="#15803d" font-family="system-ui">D</text>']};
+const poiSVG=(k,sz=40)=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="${sz}" height="${sz}"><circle cx="16" cy="16" r="15" fill="${PK[k][1]}" stroke="#fff" stroke-width="2"/><g transform="translate(4 4)">${PK[k][2]}</g></svg>`;
+const POIIMG={};Object.keys(PK).forEach(k=>{const im=new Image();im.onload=()=>req();im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(poiSVG(k,64));POIIMG[k]=im});
+const ftin=h=>{let f=Math.floor(h+1e-6),i=Math.round((h-f)*12);if(i===12){f++;i=0}return f+'′ '+i+'″'};
+const trlH=()=>{const t=trl();return t?(+t.ht||(TTm[t.type]||TTm.other)[5]):0};
+const lowLim=()=>{const h=trlH();return h?h+.5:0};/* trailer height + 6 in */
+function refNames(ref){const out=new Set();String(ref||'').split(/[;,\/]/).forEach(x=>{const r=x.trim().toUpperCase().replace(/\s+/g,' ');let m;
+ if(m=r.match(/^I[ -]?(\d+[A-Z]?)$/))out.add('I-'+m[1]);else if(m=r.match(/^US[ -]?(\d+[A-Z]?)$/))out.add('US-'+m[1]);
+ else if(m=r.match(/^(?:[A-Z]{2}|SR|HWY|SH)[ -]?(\d+[A-Z]?)$/)||r.match(/^(\d+[A-Z]?)$/)){out.add('SR-'+m[1]);out.add('Hwy '+m[1])}});return out}
+const segDist=(lon,lat,a,b)=>{const kx=Math.cos(lat*R2)*69.17,ky=69.05,ax=(LON[a]-lon)*kx,ay=(LAT[a]-lat)*ky,dx=(LON[b]-LON[a])*kx,dy=(LAT[b]-LAT[a])*ky,L2=dx*dx+dy*dy;let t=L2?-(ax*dx+ay*dy)/L2:0;t=Math.max(0,Math.min(1,t));return Math.hypot(ax+dx*t,ay+dy*t)};
+/* highway-map edges that pass a clearance lower than the trailer on the same numbered road: the router avoids them */
+function blocked(){const lim=lowLim();if(!POI||!lim||!ready)return null;const key=lim+'|'+POIV;if(BLKK===key)return BLK;BLKK=key;BLK=new Set();const NN=LON.length;
+ if(!NODEG){NODEG=new Map();for(let u=0;u<NN;u++){const k=cellK(LON[u],LAT[u]);let a=NODEG.get(k);if(!a)NODEG.set(k,a=[]);a.push(u)}}
+ for(const c of POI.clear){if(c[2]>=lim)continue;const nm=refNames(c[3]);if(!nm.size)continue;const cx=Math.floor(c[0]*4),cy=Math.floor(c[1]*4);
+  for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++){const a=NODEG.get(x+','+y);if(!a)continue;
+   for(const u of a){const A=ADJ[u];for(let k=0;k<A.length;k+=4){const v=A[k];if(!nm.has(NAMES[A[k+2]]))continue;if(segDist(c[0],c[1],u,v)<.35){BLK.add(u*NN+v);BLK.add(v*NN+u)}}}}}
+ return BLK.size?BLK:null}
+/* low clearances on a route: sure = the clearance's road number matches the route there; maybe = unnumbered road on an unnamed stretch */
+function lowOn(r){if(!POI||!r)return[];const lim=lowLim();if(!lim)return[];if(r._pv!==POIV){r._pc=nearRoute(r,POI.clear,POIG.clear,.35);r._pv=POIV}const out=[];
+ for(const [j,o] of r._pc){const c=POI.clear[j];if(c[2]>=lim)continue;const rn=NAMES[r.names[Math.max(0,o.i-1)]]||'',nm=refNames(c[3]);
+  if(nm.size?nm.has(rn):(!rn&&o.off<.2))out.push({j,c,m:o.m,sure:!!nm.size,road:rn})}
+ return out.sort((a,b)=>a.m-b.m)}
+function nearPOI(lon,lat){if(!POI||lon==null)return'';let h='';for(const k of ['dump','water','diesel']){let b=null,bd=15;const cx=Math.floor(lon*4),cy=Math.floor(lat*4);
+  for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++){const a=POIG[k].get(x+','+y);if(a)for(const j of a){const q=POI[k][j],d=hav(lat,lon,q[1],q[0]);if(d<bd){bd=d;b=q}}}
+  if(b)h+=`<span class="pch"><img src="${POIIMG[k].src}" alt="">${PK[k][0]} ${bd<1?'under 1':Math.round(bd)} mi${k==='diesel'&&b[3]?' (truck stop)':''}</span>`}
+ return h?`<div>${h}</div>`:''}
+function poiHTML(k,q){if(k==='clear'){const lim=lowLim(),bad=lim&&q[2]<lim;return `<div style="display:flex;gap:10px;align-items:center"><span class="clrs" style="font-size:16px">${ftin(q[2])}</span><div><b>Low clearance</b><span class="mut">${esc([q[3],q[4]].filter(Boolean).join(' · ')||'Road not named in the data')}</span></div></div>
+  <span class="mut" style="margin-top:6px">${lim?(bad?`<span class="warn">Too low for your trailer</span> (${trlH()} ft + 6 in margin).`:`Clears your trailer (${trlH()} ft + 6 in margin).`):'Pick a trailer to check it.'} Posted height from OpenStreetMap; signs on site win.</span>`}
+ return `<div style="display:flex;gap:10px;align-items:center">${poiSVG(k,36)}<div><b>${esc(q[2]||PK[k][0])}</b><span class="mut">${PK[k][0]}${k==='diesel'&&q[3]?' · truck stop (large vehicles)':''}</span></div></div>${nearby(nearestPlace(q[0],q[1]))}`}
+function drawPOI(vx0,vx1,vy0,vy1,z){if(!POI)return;const lim=lowLim();
+ if(z>=2600){const s2=z>6000?30:24;for(const k of ['dump','water','diesel']){const im=POIIMG[k];if(!im.complete)continue;let n=0;inView(POIG[k],vx0,vx1,vy0,vy1,j=>{const q=POI[k][j],x=sx(q[0]*R2),y=sy(mY(q[1]));if(x<-20||x>W+20||y<-20||y>H+20)return;ctx.drawImage(im,x-s2/2,y-s2/2,s2,s2);PINS.push({x,y,p:{k:'poi',t:k,q}});if(++n>1500)return false})}}
+ if(z>=1800){ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 11px Overpass,system-ui';let n=0;inView(POIG.clear,vx0,vx1,vy0,vy1,j=>{const q=POI.clear[j],bad=lim&&q[2]<lim;if(z<4500&&!bad)return;const x=sx(q[0]*R2),y=sy(mY(q[1]));if(x<-30||x>W+30||y<-20||y>H+20)return;
+  const t=ftin(q[2]),w=ctx.measureText(t).width+10;ctx.save();ctx.translate(x,y);ctx.fillStyle=bad?'#dc2626':'#111';rr(-w/2-2,-11,w+4,22,4);ctx.fill();ctx.fillStyle=bad?'#fee2e2':'#facc15';rr(-w/2,-9,w,18,3);ctx.fill();ctx.fillStyle='#111';ctx.fillText(t,0,1);ctx.restore();PINS.push({x,y,p:{k:'poi',t:'clear',q}});if(++n>2000)return false})}}
 
 /* fastest charging: dynamic program over candidate stops every ~12 mi and battery level in 0.5% steps,
    minimizing charge time + 5 min per stop, never arriving anywhere below the reserve */
@@ -580,7 +624,7 @@ function draw(){
   else if(nm.startsWith('US-')){ctx.fillStyle='#111';rr(x-w/2-1.5,y-10.5,w+3,21,6);ctx.fill();ctx.fillStyle='#fff';rr(x-w/2,y-9,w,18,5);ctx.fill();ctx.fillStyle='#111'}
   else{ctx.fillStyle=dk?'#2b3440':'#fff';ctx.strokeStyle=dk?'#8a96a6':'#5b6675';ctx.lineWidth=1.2;rr(x-w/2,y-9,w,18,9);ctx.fill();ctx.stroke();ctx.fillStyle=dk?'#e9eef4':'#111'}
   ctx.fillText(num,x,y+1)}
- drawCh(vx0,vx1,vy0,vy1,z,dk);
+ drawPOI(vx0,vx1,vy0,vy1,z);drawCh(vx0,vx1,vy0,vy1,z,dk);
  // pins
  for(const p of pins){const x=sx(p.X),y=sy(p.Y);
   const ox=x+(p.off||0);
@@ -616,6 +660,7 @@ function tap(x,y){const pop=$('pop');let hit=null;
  const P=hit.p;let h='';
  if(P.k==='rep'){const r=P.r;h=`<div style="display:flex;gap:10px;align-items:center">${repSVG(r.t,40)}<div><b>${esc(REPm[r.t][1])}</b><span class="mut">Reported ${ago(r.at)}${r.mine?' by you':' by a driver'}</span></div></div>${r.mine?`<button class="btn" data-unrep="${esc(r.id)}" style="margin-top:8px">Remove my report</button>`:''}`}
  else if(P.k==='ch'){h=chHTML(P.j)}
+ else if(P.k==='poi'){h=poiHTML(P.t,P.q)}
  else if(P.k==='fast'&&P.e.stn!=null){const e=P.e;h=`<b><span class="tag">${BOLT.replace('<svg','<svg width="11" height="11"')} Stop ${e.n}</span></b><span class="mut">${pc(e.from)} → ${pc(e.to)} · about ${hm(e.min)} · ${clk(e.clock)}${e.det?' · about '+e.det+' min off the highway':''}</span>`+chHTML(e.stn,nearby(e.near))}
  else if(P.k==='fast'){const e=P.e;h=`<b><span class="tag">${BOLT.replace('<svg','<svg width="11" height="11"')} ${car().dc===false?'Level 2 charge':'Fast charge'}</span></b><b>${e.near?'Near '+esc(e.near):'Mile '+Math.round(e.mile)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · about ${hm(e.min)} · ${clk(e.clock)}</span><span class="mut">Estimated stop: charger data isn't loaded, so this isn't a real station.</span>${nearby(e.near)}`}
  else{const s=S.trip.stops[P.i],a=PLAN.ev.find(e=>e.t==='arrive'&&e.place===s.place);h=`<b>${esc(s.place)}</b><span class="mut">${P.i===0?'Start · leaving with '+(s.soc||100)+'%':(a?'Arrive '+clk(a.clock)+' · battery '+pc(a.soc):'')}${s.charge&&P.i?' · can charge here':''}</span>${nearby(s.place)}`}
@@ -669,7 +714,7 @@ function renderEditors(){
   <label class="f">Nickname<select data-t="${t.id}" data-k="nick">${TNICK.map(n=>`<option value="${esc(n)}" ${n===(t.nick||'')?'selected':''}>${n?esc(n):'None'}</option>`).join('')}</select></label>
   <label class="f">Type<select data-t="${t.id}" data-k="type">${TT.map(x=>`<option value="${x[0]}" ${x[0]===t.type?'selected':''}>${x[1]}</option>`).join('')}</select></label>
   <div class="row"><label class="f">Loaded weight<select data-t="${t.id}" data-k="lb">${opts(rng(500,18000,500),t.lb,x=>x.toLocaleString()+' lb')}</select></label><label class="f">Length<select data-t="${t.id}" data-k="ft">${opts(rng(10,45,1),t.ft,x=>x+' ft')}</select></label></div>
-  <label class="f">Height<select data-t="${t.id}" data-k="ht">${opts(HTS,t.ht??(TTm[t.type]||TTm.other)[5],x=>x+' ft')}</select></label></div>`).join(''):'<p class="mut">No trailers saved.</p>';
+  <label class="f">Height${t.htSet?'':' (typical for this type, set yours)'}<select data-t="${t.id}" data-k="ht">${opts(HTS,t.ht??(TTm[t.type]||TTm.other)[5],x=>x+' ft')}</select></label></div>`).join(''):'<p class="mut">No trailers saved.</p>';
  $('addCar').textContent=plus()||!S.cars.length?'Add':'Use this car';$('addTrl').textContent=plus()||!S.trailers.length?'Add':'Use this trailer';
  const R=S.set,f=(k,l,vals,fmt)=>`<label class="f">${l}<select data-s="${k}">${opts(vals,R[k],fmt)}</select></label>`,money=x=>'$'+x.toFixed(2),sel=(k,l,o)=>`<label class="f">${l}<select data-s="${k}">${o.map(([v,t])=>`<option value="${v}" ${String(R[k])===String(v)?'selected':''}>${t}</option>`).join('')}</select></label>`;
  const tms=[];for(let m=0;m<1440;m+=30)tms.push(String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'));
@@ -687,10 +732,19 @@ function renderOut(refit){
  $('tow').innerHTML=`<option value="">None</option>`+S.trailers.map(t=>{const on=AT().includes(t);return `<option value="${t.id}" ${on?'':'disabled'} ${on&&t.id===S.trip.trailer?'selected':''}>${esc(trlLabel(t))} (${Number(t.lb).toLocaleString()} lb)${on?'':' · Plus'}</option>`}).join('');
  const LG=legs(),p=plan(cr,false,LG),base=plan(cr,true,LG);PLAN=p;
  const fin=p.ev[p.ev.length-1],sv=base.nFast-p.nFast,sm=base.road-p.road;
+ /* low clearances: what's left on the chosen route, and what the detour avoided */
+ let clr=[],avoided=0,noDet=false;const avS=new Set();if(tr&&POI&&!p.missing){let off=0;const st=S.trip.stops;LG.forEach((L,i)=>{if(!L)return;if(L.r){const sc=L.D/L.r.miles;lowOn(L.r).forEach(x=>clr.push({...x,mile:off+x.m*sc,li:i}));if(L.r.noDetour)noDet=true;
+   const fr=route(st[i-1],st[i],true);if(fr&&fr!==L.r){const keep=new Set(lowOn(L.r).map(x=>x.j));lowOn(fr).forEach(x=>{if(x.sure&&!keep.has(x.j))avS.add(x.j)})}}off+=L.D||0});avoided=avS.size}
+ p.clr=clr;
+ const clrHTML=!tr?'':!POI?`<div class="clrw">Low-bridge data isn't loaded, so bridge heights on this route aren't checked.</div>`:
+  (clr.filter(x=>x.sure).length?`<div class="clrw bad">⚠ ${clr.filter(x=>x.sure).map(x=>`<span class="clrs">${ftin(x.c[2])}</span> on ${esc(x.road||'the route')} near ${esc(nearestPlace(x.c[0],x.c[1])||'mile '+Math.round(x.mile))}`).join('; ')}. Your trailer is ${trlH()} ft.${noDet?' No way around on the highway map: check your route.':''}</div>`:'')+
+  (clr.filter(x=>!x.sure).length?`<div class="clrw">${clr.filter(x=>!x.sure).length} low clearance${clr.filter(x=>!x.sure).length>1?'s':''} under ${trlH()} ft + 6 in may be on local roads of this route: check signs.</div>`:'')+
+  (avoided?`<div class="clrw ok">Routed around ${avoided} bridge${avoided>1?'s':''} lower than your trailer (${trlH()} ft + 6 in).</div>`:'')+
+  (!clr.length&&!avoided?`<div class="dnote">No known clearances under ${ftin(lowLim())} on this route (OpenStreetMap; unmapped bridges aren't covered).</div>`:'');
  $('eta').innerHTML=p.missing?`<div class="big">${ready?'Add your stops':'Loading map…'}</div><div class="mut">Type a city for each stop and pick it from the list.</div>`:
   `<div class="mut" style="font-weight:700">${p.now?'If you leave now, '+clk(p.ev[0].clock):'Leaving '+dayLab(p.off)+' at '+clk(p.ev[0].clock)}</div><div class="big num">Arrive ${(p.off+fin.day-1)?dayLab(p.off+fin.day-1)+' ':''}${clk(fin.clock)}</div>
   <div class="sub"><span class="num">${Math.round(p.miles)} mi</span><span class="num">${hm(p.road)} on the road</span><span>${p.nFast} ${cr.dc===false?'charging':'fast'} stop${p.nFast===1?'':'s'}</span><span class="num">$${Math.round(p.cost)}</span><span>arrive ${pc(fin.soc)}</span></div>
-  ${tr?`<div class="mut">${tr.type==='camper'?'Carrying':'Towing'} ${esc(trlLabel(tr))}: about ${Math.round((towF()-1)*100)}% more energy per mile</div>`:''}
+  ${tr?`<div class="mut">${tr.type==='camper'?'Carrying':'Towing'} ${esc(trlLabel(tr))}: about ${Math.round((towF()-1)*100)}% more energy per mile</div>`:''}${clrHTML}
   ${cr.dc===false?'':p.real?`<div class="dnote">Charge stops are real ${esc(carPlug(cr))} stations${+S.set.adapter?' (adapter on)':''}${CHF?' · station data from '+esc(CHF):''}</div>`:`<div class="dnote warn">Charger data isn't loaded: charge stops are estimated spots, not real stations.</div>`}
   ${p.err?`<div class="warn">${p.err}</div>`:sv>0?`<div class="save">Charging where you stay saves ${sv} fast stop${sv>1?'s':''} and ${hm(sm)}</div>`:sm>2?`<div class="save">Charging where you stay saves ${hm(sm)} of fast charging</div>`:''}`;
  const T=S.set;
@@ -702,10 +756,10 @@ function renderOut(refit){
   if(e.t==='fast'){const nx=nextOf(k),sn=e.stn!=null?CH[e.stn]:null;html+=`<li><time>${clk(e.clock)}${dy}</time><div><b>${num(legCol(e.li),e.n)}${sn?'Charge at '+esc(sn[7]):(car().dc===false?'Level 2 charge':'Charge')+' '+(e.near?'near '+esc(e.near):'at mile '+Math.round(e.mile))+' (estimated spot)'}</b>
    ${sn?`<span class="mut">${esc(sn[8])} · <b style="color:${netCol(sn[4])}">${esc(CHN[sn[4]]||'')}</b> · ${plugNames(sn[5]).join('/')} · ${sn[10]?'about ':''}${sn[2]} kW${sn[10]?' (est.)':''} · ${sn[3]||'?'} chargers · pull-through ${sn[11]===1?'yes':sn[11]===0?'no':'unknown'}</span>`:''}
    <span class="chg"><span>Arrive with <b>${pc(e.from)}</b></span><span>Charge to <b>${pc(e.to)}</b></span><span><b>${hm(e.min)}</b></span></span>
-   <span class="mut">${nx?`Enough for the next ${Math.round(nx.mile-e.mile)} mi to stop ${nx.n}${nx.t==='arrive'?' ('+esc(nx.place)+')':''}, arriving with ${pc(nx.t==='fast'?nx.from:nx.soc)}`:''}${trl()&&trl().type!=='camper'&&(!sn||sn[11]!==1)?' · towing: pull-through '+(sn&&sn[11]===0?'not available, unhitch or use an end stall':'unconfirmed'):''}</span>${nearby(e.near)}</div></li>`;return}
+   <span class="mut">${nx?`Enough for the next ${Math.round(nx.mile-e.mile)} mi to stop ${nx.n}${nx.t==='arrive'?' ('+esc(nx.place)+')':''}, arriving with ${pc(nx.t==='fast'?nx.from:nx.soc)}`:''}${trl()&&trl().type!=='camper'&&(!sn||sn[11]!==1)?' · towing: pull-through '+(sn&&sn[11]===0?'not available, unhitch or use an end stall':'unconfirmed'):''}</span>${e.pt?nearPOI(e.pt.lon,e.pt.lat):''}${nearby(e.near)}</div></li>`;return}
   if(e.t==='plug'){html+=`<li><time></time><div><b><span class="tag o">Plug in</span>${esc(e.place)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} while you're there</span></div></li>`;return}
   const ok=e.soc>=e.floor-.005;
-  html+=`<li><time>${clk(e.clock)}${dy}</time><div><b>${num(e.last?'#c8102e':'#374151',e.n)}Arrive ${esc(e.place)}</b><span class="mut">battery <span class="${ok?'':'warn'}">${pc(e.soc)}</span>${e.can?' · you can charge here':''}${e.night&&!e.last?' · overnight':''}</span>${nearby(e.place)}</div></li>`;
+  html+=`<li><time>${clk(e.clock)}${dy}</time><div><b>${num(e.last?'#c8102e':'#374151',e.n)}Arrive ${esc(e.place)}</b><span class="mut">battery <span class="${ok?'':'warn'}">${pc(e.soc)}</span>${e.can?' · you can charge here':''}${e.night&&!e.last?' · overnight':''}</span>${nearPOI(e.lon,e.lat)}${nearby(e.place)}</div></li>`;
   if(!e.last&&st[e.li+1]){const L=p.legs[e.li+1];html+=`<li class="legh" style="--lc:${legCol(e.li+1)}">Leg ${e.li+1} · ${esc(e.place)} → ${esc(st[e.li+1].place||'')}${L&&L.D?` · ${L.D} mi`:''}</li>`}});
  $('itin').innerHTML=p.missing?'':html}
  // directions
@@ -713,6 +767,7 @@ function renderOut(refit){
  SS.forEach(s=>items.push({m:s.start,h:`<li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M6 11l6-6 6 6"/></svg></span><div>${roadTag(s.name)} ${s.dir}</div><span class="num mut">${Math.round(s.mi)} mi</span></li>`}));
  p.ev.forEach(e=>{if(e.t==='fast')items.push({m:e.mile+.01,h:`<li><span class="ic c">${BOLT}</span><div><b>${e.stn!=null?'Charge at '+esc(CH[e.stn][7]):(car().dc===false?'Level 2 charge':'Charge')+' '+(e.near?'near '+esc(e.near):'')}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · ${hm(e.min)}</span></div><span class="num mut">${clk(e.clock)}</span></li>`});
   if(e.t==='arrive')items.push({m:e.mile-1e-4,h:`<li><span class="ic a"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></span><div><b>Arrive ${esc(e.place)}</b><span class="mut">battery ${pc(e.soc)}</span></div><span class="num mut">${clk(e.clock)}</span></li>`})});
+ (p.clr||[]).forEach(x=>items.push({m:x.mile,h:`<li><span class="ic" style="background:#fee2e2;color:#7f1d1d">⚠</span><div><b>Low clearance <span class="clrs">${ftin(x.c[2])}</span></b><span class="mut">${x.sure?'On '+esc(x.road):'Possibly on this route'} · your trailer is ${trlH()} ft</span></div><span class="num mut">mile ${Math.round(x.mile)}</span></li>`}));
  items.sort((a,b)=>a.m-b.m);$('steps').innerHTML=items.map(i=>i.h).join('')||'<li class="mut">Add stops to see directions.</li>';
  PLAN.steps=SS;buildTrack();computeAhead();
  // compare
@@ -752,7 +807,7 @@ document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;
  if(t.classList.contains('pl')){const s=S.trip.stops[+t.dataset.i];s.place=t.value;delete s.lon;delete s.lat;showSug(t);return}
  if(t.dataset.i!=null){S.trip.stops[+t.dataset.i][k]=t.value}
  else if(t.dataset.c){const c=S.cars.find(x=>x.id===t.dataset.c);c[k]=k==='nick'||k==='plug'?t.value:(parseFloat(t.value)||c[k]);if(k==='plug')renderEditors()}
- else if(t.dataset.t){const x=S.trailers.find(q=>q.id===t.dataset.t);if(k==='nick')x.nick=t.value;else if(k==='type'){x.type=t.value;x.name=TTm[t.value][1];x.lb=TTm[t.value][2];x.ft=TTm[t.value][3];x.ht=TTm[t.value][5];renderEditors()}else x[k]=parseFloat(t.value)||x[k]}
+ else if(t.dataset.t){const x=S.trailers.find(q=>q.id===t.dataset.t);if(k==='nick')x.nick=t.value;else if(k==='type'){x.type=t.value;x.name=TTm[t.value][1];x.lb=TTm[t.value][2];x.ft=TTm[t.value][3];x.ht=TTm[t.value][5];renderEditors()}else{x[k]=parseFloat(t.value)||x[k];if(k==='ht'){x.htSet=1;renderEditors()}}}
  else if(t.id==='tow')S.trip.trailer=t.value;
  else if(t.id==='carSel')S.sel=t.value;
  else if(t.id==='mk'||t.id==='md'){fillPick(t.id);return}else if(t.id==='vr'){showSpec();return}else if(t.id==='ttype')return;
@@ -807,8 +862,9 @@ function tick(t){if(!DRV)return;const dt=Math.min(.1,(t-last)/1000);last=t;
  else if(st){$('bRoad').textContent=st.name.replace('SR-','Hwy ')+' '+st.dir;const left=st.start+st.mi-m;$('bDist').textContent=nx?`${Math.max(0,left).toFixed(left<10?1:0)} mi, then ${nx.name.replace('SR-','Hwy ')} ${nx.dir}`:`${Math.max(0,PLAN.miles-m).toFixed(0)} mi to destination`}
  const soc=socAt(m),nc=PLAN.ev.find(e=>e.t==='fast'&&e.mile>m+.01),fin=PLAN.ev[PLAN.ev.length-1];
  $('nextc').style.display=nc?'block':'none';if(nc)$('nextc').innerHTML=`<span class="tag">Next charge</span>${nc.near?esc(nc.near.split(',')[0]):'mile '+Math.round(nc.mile)} in ${Math.round(nc.mile-m)} mi · arrive ${pc(nc.from)}`;
- const ah=ONROUTE.filter(r=>r.mile>m-.05&&r.mile<m+15).sort((a,b)=>a.mile-b.mile)[0];$('alertc').style.display=ah?'flex':'none';
- if(ah)$('alertc').innerHTML=`${repSVG(ah.t,30)}${esc(REPm[ah.t][1])} reported ahead · ${Math.max(0,ah.mile-m).toFixed(1)} mi`;
+ const ah=ONROUTE.filter(r=>r.mile>m-.05&&r.mile<m+15).sort((a,b)=>a.mile-b.mile)[0],lc=(PLAN.clr||[]).find(x=>x.mile>m-.05&&x.mile<m+10);$('alertc').style.display=ah||lc?'flex':'none';
+ if(lc)$('alertc').innerHTML=`<span class="clrs" style="font-size:15px">${ftin(lc.c[2])}</span> Low clearance ahead · ${Math.max(0,lc.mile-m).toFixed(1)} mi · trailer ${trlH()} ft`;
+ else if(ah)$('alertc').innerHTML=`${repSVG(ah.t,30)}${esc(REPm[ah.t][1])} reported ahead · ${Math.max(0,ah.mile-m).toFixed(1)} mi`;
  if(DRV.pos&&(DRV.limAt==null||Math.abs(DRV.limAt-m)>1||DRV.limRoad!==(st&&st.name))){DRV.limAt=m;DRV.limRoad=st&&st.name;$('slimN').textContent=speedLimit(st?st.name:'',DRV.pos.lon,DRV.pos.lat)}
  if(DRV.gps&&DRV.off>.6){$('bRoad').textContent='Off route';$('bDist').textContent=`${DRV.off.toFixed(1)} mi from the planned route`}
  $('dEta').innerHTML=`<span class="num">${clk(fin.clock)}</span> <span class="batt" style="--p:${Math.max(0,soc).toFixed(2)};--g:${soc<.15?'#c8102e':'#16a34a'}"><i></i>${pc(soc)}</span>`;
@@ -901,6 +957,7 @@ get('cars.json',()=>{}).then(c=>{CARS=c;fillPick()}).catch(()=>{$('mk').innerHTM
 Promise.all([get('base.json',n=>{got[0]=n;pr()}),get('net.json',n=>{got[1]=n;pr()})]).then(([b,net])=>{
  BASE={C:(b.c||[]).map(l=>({x:l.map(p=>p[0]/1000*R2),y:l.map(p=>mY(p[1]/1000))})),L:b.l.map(rg=>({x:rg.map(p=>p[0]/1000*R2),y:rg.map(p=>mY(p[1]/1000))})),B:b.b.map(l=>({x:l.map(p=>p[0]/1000*R2),y:l.map(p=>mY(p[1]/1000))})),S:b.s.map(s=>({n:s[0],x:s[1]/1000*R2,y:mY(s[2]/1000)}))};
  build(net);ready=true;S.trip.stops.forEach(resolve);renderEditors();renderOut(true);
+ get('poi.json',()=>{}).then(d=>{if(!d||!Array.isArray(d.clear))return;POI=d;POIF=d.fetched||'';for(const k of ['dump','water','diesel','clear'])POIG[k]=gridOf(POI[k]||(POI[k]=[]));POIV++;RC.clear();renderOut()}).catch(()=>{});
  get('chargers.json',()=>{}).then(d=>{if(!d||!Array.isArray(d.stations))return;CHN=d.networks||[];CH=d.stations;CHF=d.fetched||'';CHG=gridOf(CH);CHX=CH.map(s=>s[0]*R2);CHY=CH.map(s=>mY(s[1]));CHV++;renderOut()}).catch(()=>{});
  const ld=$('load');ld.style.opacity=0;setTimeout(()=>ld.remove(),350);
 }).catch(err=>{$('lp').textContent='The map could not load. Reload to try again.'});
