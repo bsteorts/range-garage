@@ -123,7 +123,7 @@ td.n,th.n{text-align:right}tr.best td:first-child{font-weight:800;color:var(--bl
   <div class="eta" id="eta"></div>
   <div class="sel">
     <label class="f">Car<select id="carSel"></select></label>
-    <label class="f">Towing<select id="tow"></select></label>
+    <label class="f">Trailer or camper<select id="tow"></select></label>
   </div>
   <div class="stops" id="trip"></div>
   <ul id="sugg" role="listbox"></ul>
@@ -177,7 +177,7 @@ td.n,th.n{text-align:right}tr.best td:first-child{font-weight:800;color:var(--bl
   <p class="mut">Range is the official EPA figure. Usable battery and real highway efficiency at about 65 mph are worked out from the EPA numbers; peak charging power is a typical figure for the model. Change any of them to match your car.</p>
   <h2>Trailers</h2>
   <div class="cards" id="trls"></div>
-  <div class="row" style="margin-top:10px;align-items:end"><label class="f">Add a trailer<select id="ttype"></select></label><button class="btn" id="addTrl">Add</button></div>
+  <div class="row" style="margin-top:10px;align-items:end"><label class="f">Add a trailer or camper<select id="ttype"></select></label><button class="btn" id="addTrl">Add</button></div>
   <p class="mut">Towing adds energy for weight and for the air a trailer pushes: a boxy camper roughly halves range, a jet ski trailer costs far less.</p>
 </section>
 
@@ -215,7 +215,7 @@ body.driving #banner,body.driving #dbar{display:grid}
 const EXTRA=`Los Angeles,CA,34.05,-118.24|San Diego,CA,32.72,-117.16|San Francisco,CA,37.77,-122.42|San Jose,CA,37.34,-121.89|Sacramento,CA,38.58,-121.49|Fresno,CA,36.74,-119.79|Bakersfield,CA,35.37,-119.02|Santa Barbara,CA,34.42,-119.70|San Luis Obispo,CA,35.28,-120.66|Paso Robles,CA,35.63,-120.69|Monterey,CA,36.60,-121.89|Santa Cruz,CA,36.97,-122.03|Kettleman City,CA,36.01,-119.96|Coalinga,CA,36.14,-120.36|Lebec,CA,34.84,-118.86|Barstow,CA,34.90,-117.02|Baker,CA,35.27,-116.07|Palm Springs,CA,33.83,-116.55|Temecula,CA,33.49,-117.15|Redding,CA,40.59,-122.39|Mammoth Lakes,CA,37.65,-118.97|Bishop,CA,37.36,-118.40|South Lake Tahoe,CA,38.93,-119.98|Truckee,CA,39.33,-120.18|Yosemite Valley,CA,37.75,-119.59|Napa,CA,38.30,-122.29|Needles,CA,34.85,-114.61|Blythe,CA,33.61,-114.60|Ridgecrest,CA,35.62,-117.67|Big Sur,CA,36.27,-121.81|Joshua Tree,CA,34.13,-116.31|Primm,NV,35.61,-115.39|Tonopah,NV,38.07,-117.23|Ely,NV,39.25,-114.89|Winnemucca,NV,40.97,-117.74|Kingman,AZ,35.19,-114.05|Sedona,AZ,34.87,-111.76|Grand Canyon Village,AZ,36.05,-112.14|Quartzsite,AZ,33.66,-114.23|Page,AZ,36.91,-111.46|St. George,UT,37.10,-113.58|Cedar City,UT,37.68,-113.06|Beaver,UT,38.28,-112.64|Moab,UT,38.57,-109.55|Springdale,UT,37.19,-112.99|Grants Pass,OR,42.44,-123.33|Bend,OR,44.06,-121.31`;
 let CARS=[];
 const SOON=[['Rivian','R3X','first R3 to launch, specs not out'],['Rivian','R3','after R3X, specs not out'],['Rivian','R2 Standard (smaller battery)','late 2027']];
-const TT=[['travel','Travel trailer',6500,26,.65],['fifth','Fifth wheel',12000,33,.75],['toy','Toy hauler',9000,28,.7],['popup','Pop-up camper',2500,18,.15],['teardrop','Teardrop camper',1500,12,.12],['cargo','Enclosed cargo trailer',4000,14,.55],['utility','Open utility trailer',2000,12,.15],['dump','Dump trailer',7000,14,.1],['car','Car hauler',6000,20,.3],['boat','Boat trailer',4500,22,.25],['pwc','Jet ski trailer',2000,14,.1],['horse','Horse trailer',7000,20,.6],['equip','Equipment trailer',5000,18,.12],['other','Other trailer',4000,16,.35]];
+const TT=[['cargo','Cargo trailer',4000,14,.55],['dump','Dump trailer',7000,14,.1],['flatbed','Flatbed trailer',5000,20,.2],['fifth','Fifth wheel',12000,33,.75],['travel','Travel trailer',6500,26,.65],['boat','Boat trailer',4500,22,.25],['pwc','Personal watercraft (PWC) trailer',2000,14,.1],['camper','Truck camper (slide-in)',3000,10,.45],['toy','Toy hauler',9000,28,.7],['popup','Pop-up camper',2500,18,.15],['teardrop','Teardrop camper',1500,12,.12],['utility','Open utility trailer',2000,12,.15],['car','Car hauler',6000,20,.3],['horse','Horse trailer',7000,20,.6],['equip','Equipment trailer',5000,18,.12],['other','Other trailer',4000,16,.35]];
 const TTm=Object.fromEntries(TT.map(t=>[t[0],t]));
 const NB=[['EV chargers','EV charging station'],['Gas','gas station'],['Diesel','diesel fuel'],['RV dump','RV dump station'],['Fresh water','RV potable water fill']];
 
@@ -418,7 +418,7 @@ $('zin').onclick=()=>zoomAt(W/2,H/2,1.8);$('zout').onclick=()=>zoomAt(W/2,H/2,1/
 function tap(x,y){const pop=$('pop');let hit=null;for(const p of PINS)if(Math.hypot(p.x-x,p.y-y)<22)hit=p;
  if(!hit){pop.style.display='none';return}
  const P=hit.p;let h='';
- if(P.k==='fast'){const e=P.e;h=`<b><span class="tag">${BOLT.replace('<svg','<svg width="11" height="11"')} Fast charge</span></b><b>${e.near?'Near '+esc(e.near):'Mile '+Math.round(e.mile)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · about ${hm(e.min)} · ${clk(e.clock)}</span>${trl()?'<span class="mut">Look for a pull-through stall</span>':''}${nearby(e.near)}`}
+ if(P.k==='fast'){const e=P.e;h=`<b><span class="tag">${BOLT.replace('<svg','<svg width="11" height="11"')} Fast charge</span></b><b>${e.near?'Near '+esc(e.near):'Mile '+Math.round(e.mile)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · about ${hm(e.min)} · ${clk(e.clock)}</span>${trl()&&trl().type!=='camper'?'<span class="mut">Look for a pull-through stall</span>':''}${nearby(e.near)}`}
  else{const s=S.trip.stops[P.i],a=PLAN.ev.find(e=>e.t==='arrive'&&e.place===s.place);h=`<b>${esc(s.place)}</b><span class="mut">${P.i===0?'Start · leaving with '+(s.soc||100)+'%':(a?'Arrive '+clk(a.clock)+' · battery '+pc(a.soc):'')}${s.charge&&P.i?' · can charge here':''}</span>${nearby(s.place)}`}
  pop.innerHTML=h;pop.style.display='block';const r=pop.getBoundingClientRect();pop.style.left=Math.max(8,Math.min(innerWidth-r.width-8,x-r.width/2))+'px';pop.style.top=Math.max(8,y-r.height-30)+'px';
 }
@@ -462,18 +462,18 @@ function renderEditors(){
 function renderOut(refit){
  const cr=car(),tr=trl();
  $('carSel').innerHTML=S.cars.map(c=>`<option value="${c.id}" ${c.id===cr.id?'selected':''} ${AC().includes(c)?'':'disabled'}>${esc(carLabel(c))}${AC().includes(c)?'':' · Plus'}</option>`).join('');
- $('tow').innerHTML=`<option value="">No trailer</option>`+S.trailers.map(t=>{const on=AT().includes(t);return `<option value="${t.id}" ${on?'':'disabled'} ${on&&t.id===S.trip.trailer?'selected':''}>${esc(trlLabel(t))} (${Number(t.lb).toLocaleString()} lb)${on?'':' · Plus'}</option>`}).join('');
+ $('tow').innerHTML=`<option value="">None</option>`+S.trailers.map(t=>{const on=AT().includes(t);return `<option value="${t.id}" ${on?'':'disabled'} ${on&&t.id===S.trip.trailer?'selected':''}>${esc(trlLabel(t))} (${Number(t.lb).toLocaleString()} lb)${on?'':' · Plus'}</option>`}).join('');
  const LG=legs(),p=plan(cr,false,LG),base=plan(cr,true,LG);PLAN=p;
  const fin=p.ev[p.ev.length-1],sv=base.nFast-p.nFast,sm=base.road-p.road;
  $('eta').innerHTML=p.missing?`<div class="big">${ready?'Add your stops':'Loading map…'}</div><div class="mut">Type a city for each stop, or enter the miles.</div>`:
   `<div class="big num">Arrive ${clk(fin.clock)}${p.days>1?` <span class="mut">day ${fin.day}</span>`:''}</div>
   <div class="sub"><span class="num">${Math.round(p.miles)} mi</span><span class="num">${hm(p.road)} on the road</span><span>${p.nFast} fast stop${p.nFast===1?'':'s'}</span><span class="num">$${Math.round(p.cost)}</span><span>arrive ${pc(fin.soc)}</span></div>
-  ${tr?`<div class="mut">Towing ${esc(trlLabel(tr))}: about ${Math.round((towF()-1)*100)}% more energy per mile</div>`:''}
+  ${tr?`<div class="mut">${tr.type==='camper'?'Carrying':'Towing'} ${esc(trlLabel(tr))}: about ${Math.round((towF()-1)*100)}% more energy per mile</div>`:''}
   ${p.err?`<div class="warn">${p.err}</div>`:sv>0?`<div class="save">Charging where you stay saves ${sv} fast stop${sv>1?'s':''} and ${hm(sm)}</div>`:sm>2?`<div class="save">Charging where you stay saves ${hm(sm)} of fast charging</div>`:''}`;
  const T=S.set;
  $('itin').innerHTML=p.missing?'':p.ev.map(e=>{const dy=p.days>1?`<span class="mut">Day ${e.day}</span>`:'';
   if(e.t==='start')return `<li><time>${clk(e.clock)}${dy}</time><div><b>Leave ${esc(e.place)}</b><span class="mut">Battery ${pc(e.soc)}</span></div></li>`;
-  if(e.t==='fast')return `<li><time>${clk(e.clock)}${dy}</time><div><b><span class="tag">Fast charge</span>${e.near?'near '+esc(e.near):'mile '+Math.round(e.mile)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · about ${hm(e.min)}${tr?' · pull-through stall':''}</span>${nearby(e.near)}</div></li>`;
+  if(e.t==='fast')return `<li><time>${clk(e.clock)}${dy}</time><div><b><span class="tag">Fast charge</span>${e.near?'near '+esc(e.near):'mile '+Math.round(e.mile)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} · about ${hm(e.min)}${tr&&tr.type!=='camper'?' · pull-through stall':''}</span>${nearby(e.near)}</div></li>`;
   if(e.t==='plug')return `<li><time></time><div><b><span class="tag o">Plug in</span>${esc(e.place)}</b><span class="mut">${pc(e.from)} → ${pc(e.to)} while you're there</span></div></li>`;
   const ok=e.soc>=e.floor-.005;
   return `<li><time>${clk(e.clock)}${dy}</time><div><b>Arrive ${esc(e.place)}</b><span class="mut">${Math.round(e.D)} mi · battery <span class="${ok?'':'warn'}">${pc(e.soc)}</span>${e.can?' · charge here':''}${e.night&&!e.last?' · overnight':''}</span>${nearby(e.place)}</div></li>`}).join('');
