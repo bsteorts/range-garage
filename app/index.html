@@ -202,6 +202,15 @@ input,select{background:var(--bg);border:1px solid var(--line);border-radius:10p
 .plug{display:inline-block;font-size:12px;font-weight:800;border:1.5px solid currentColor;border-radius:5px;padding:0 5px;margin-right:4px}.plug.fit{color:var(--green)}
 .ptb{display:inline-flex;align-items:center;gap:6px}.ptb i{font-style:normal;font-weight:800;border-radius:999px;padding:0 7px;color:#fff;font-size:12px}
 .dnote{font-size:13px;color:var(--mut);margin-top:4px}
+.bat{margin:10px 0 4px}.bat .bh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.bat .bh b{font-size:20px;font-variant-numeric:tabular-nums}.bat .bh b span.mi{color:var(--mut);font-size:16px;font-weight:700}
+.bat input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:34px;background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;margin:4px 0 0;touch-action:pan-y}
+.bat input[type=range]::-webkit-slider-runnable-track{height:14px;border-radius:999px;background:linear-gradient(90deg,#dc2626 0,#f59e0b 18%,#22c55e 40%,#16a34a var(--p),var(--line) var(--p))}
+.bat input[type=range]::-moz-range-track{height:14px;border-radius:999px;background:linear-gradient(90deg,#dc2626 0,#f59e0b 18%,#22c55e 40%,#16a34a var(--p),var(--line) var(--p))}
+.bat input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;border-radius:50%;background:#fff;border:3px solid #16a34a;box-shadow:0 1px 4px rgba(0,0,0,.3);margin-top:-8px}
+.bat input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#fff;border:3px solid #16a34a}
+.bat .ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);padding:0 4px}
+.altl{display:grid;gap:8px;margin:8px 0}.altl button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;text-align:left;border:2px solid var(--line);background:var(--bg);border-radius:12px;padding:9px 12px}
+.altl button[aria-pressed=true]{border-color:var(--blue);background:var(--soft)}.altl .t{font-weight:800}.altl .tg{display:inline-block;font-size:11px;font-weight:800;border-radius:999px;padding:0 7px;margin-left:6px;background:#dcfce7;color:#14532d}.altl .r{text-align:right;font-variant-numeric:tabular-nums}
 .rvc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:4px 0 8px}.rvc b{font-size:15px}.rvc .chips2{margin:6px 0}
 .rvs{display:flex;gap:8px;align-items:flex-start}.rvs img{width:26px;height:26px;flex:none;margin-top:2px}.rvs .pill{margin-top:6px}
 #sugg li.mbx .src{font-size:11px;font-weight:800;color:var(--mut);margin-left:6px}#sugg li.note{font-size:13px;color:var(--mut);cursor:default;white-space:normal}
@@ -217,6 +226,8 @@ td.n,th.n{text-align:right}tr.best td:first-child{font-weight:800;color:var(--bl
 </style>
 <section class="pane on" id="p-trip">
   <div id="mycar"></div>
+  <div id="batbox"></div>
+  <div id="alts"></div>
   <label class="f" style="margin:10px 0 6px">Trailer or camper<select id="tow"></select></label>
   <div id="rvopt"></div>
   <div class="dep" id="dep"></div>
@@ -300,7 +311,7 @@ body.driving #banner,body.driving #dbar{display:grid}
 </style>
 <div id="banner" aria-live="polite"><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M24 42V10M12 22 24 10l12 12"/></svg><div><div class="r" id="bRoad"></div><div class="d" id="bDist"></div></div></div>
 <div id="nextc"></div>
-<div id="dbar"><div><div class="big" id="dEta"></div><div class="mut" id="dSub"></div></div><div class="acts2"><button id="repD" style="background:#f97316;border-color:#f97316;color:#fff">Report</button><button id="pause">Pause</button><button id="spd">1×</button><button id="exit">Exit</button></div></div>
+<div id="dbar"><div><div class="big" id="dEta"></div><div class="mut" id="dSub"></div></div><div class="acts2"><button id="repD" style="background:#f97316;border-color:#f97316;color:#fff">Report</button><button id="pause">Pause</button><button id="spd">1×</button><button id="voice" aria-pressed="false">Voice off</button><button id="exit">Exit</button></div></div>
 
 <script>
 {
@@ -353,7 +364,7 @@ const CAR_EV9={plug:'NACS',adapters:1,id:'c-ev9',name:'2026 Kia EV9 Light Long R
 const DEF={plan:'free',cars:[CAR_SIERRA,CAR_EV9],sel:'c-sierra',
  trailers:[{id:'tt1',name:'Our travel trailer',type:'travel',lb:6500,ft:26}],
  trip:{leave:'08:00',trailer:'',stops:[{place:'Los Angeles, CA',soc:100},{place:'Monterey, CA',charge:true,night:true,soc:90},{place:'Los Angeles, CA',charge:true}]},
- set:{reserve:10,low:5,buffer:20,max:80,charger:350,speed:65,weather:'mild',home:0.30,fast:0.52,chOn:1,chFit:0,chMin:0,brOn:1,rvOn:1}};
+ set:{reserve:10,low:5,buffer:20,max:80,charger:350,speed:65,weather:'mild',home:0.30,fast:0.52,chOn:1,chFit:0,chMin:0,brOn:1,rvOn:1,nets:[],voice:0}};
 let S;try{S=JSON.parse(localStorage.getItem('rangeGarage.v1'))}catch(e){}
 if(!S||!S.cars||!S.trip)S=structuredClone(DEF);
 S.cars=S.cars.map(c=>c.id==='sierra'?{...CAR_SIERRA}:c.id==='ev9'?{...CAR_EV9}:c);S.cars=S.cars.map(c=>c.id==='c-sierra'&&!c.tl?{...CAR_SIERRA,nick:c.nick}:c.id==='c-ev9'&&!c.tl?{...CAR_EV9,nick:c.nick}:c);if(!S.trip.dep)S.trip.dep={when:'now',time:'08:00'};if(S.sel==='sierra')S.sel='c-sierra';if(S.sel==='ev9')S.sel='c-ev9';
@@ -388,17 +399,21 @@ class Heap{constructor(){this.k=[];this.v=[]}get size(){return this.k.length}
  push(v,k){const K=this.k,V=this.v;let i=K.length;K.push(k);V.push(v);while(i>0){const p=(i-1)>>1;if(K[p]<=k)break;K[i]=K[p];V[i]=V[p];i=p}K[i]=k;V[i]=v}
  pop(){const K=this.k,V=this.v,tk=K[0],tv=V[0],lk=K.pop(),lv=V.pop();const n=K.length;if(n){let i=0;while(true){let c=2*i+1;if(c>=n)break;if(c+1<n&&K[c+1]<K[c])c++;if(K[c]>=lk)break;K[i]=K[c];V[i]=V[c];i=c}K[i]=lk;V[i]=lv}return[tv,tk]}}
 const RC=new Map();
-function route(a,b,free){
- const BL=free?null:blocked();if(!BL&&!free)return route(a,b,true);
- const key=[a.lon,a.lat,b.lon,b.lat,BL?BLKK:''].join();if(RC.has(key))return RC.get(key);
- const s=snap(a.lon,a.lat),t=snap(b.lon,b.lat),n=LON.length,dist=new Float64Array(n).fill(Infinity),prev=new Int32Array(n).fill(-1),pn=new Int32Array(n),psp=new Float32Array(n),h=new Heap();
+/* alt>0: an alternative route, found by making the roads of the routes before it 70% slower; dropped if it shares over 80% of the fastest one */
+function route(a,b,free,alt){alt=alt||0;
+ const BL=free?null:blocked();if(!BL&&!free)return route(a,b,true,alt);
+ const key=[a.lon,a.lat,b.lon,b.lat,BL?BLKK:'',alt].join();if(RC.has(key))return RC.get(key);
+ const n=LON.length;let PEN=null;
+ if(alt){PEN=new Set();for(let k=0;k<alt;k++){const pr=route(a,b,free,k);if(!pr||!pr.ids){RC.set(key,null);return null}for(let i=1;i<pr.ids.length;i++){PEN.add(pr.ids[i-1]*n+pr.ids[i]);PEN.add(pr.ids[i]*n+pr.ids[i-1])}}}
+ const s=snap(a.lon,a.lat),t=snap(b.lon,b.lat),dist=new Float64Array(n).fill(Infinity),prev=new Int32Array(n).fill(-1),pn=new Int32Array(n),psp=new Float32Array(n),h=new Heap();
  dist[s]=0;h.push(s,0);
- while(h.size){const [u,du]=h.pop();if(u===t)break;if(du>dist[u])continue;const A=ADJ[u];for(let k=0;k<A.length;k+=4){const v=A[k];if(BL&&BL.has(u*n+v))continue;const nd=du+A[k+1];if(nd<dist[v]){dist[v]=nd;prev[v]=u;pn[v]=A[k+2];psp[v]=A[k+3];h.push(v,nd)}}}
+ while(h.size){const [u,du]=h.pop();if(u===t)break;if(du>dist[u])continue;const A=ADJ[u];for(let k=0;k<A.length;k+=4){const v=A[k];if(BL&&BL.has(u*n+v))continue;const nd=du+A[k+1]*(PEN&&PEN.has(u*n+v)?1.7:1);if(nd<dist[v]){dist[v]=nd;prev[v]=u;pn[v]=A[k+2];psp[v]=A[k+3];h.push(v,nd)}}}
  let r=null;
  if(isFinite(dist[t])){const ids=[],nm=[],sp=[];for(let u=t;u!==-1;u=prev[u]){ids.push(u);if(u!==s){nm.push(pn[u]);sp.push(psp[u])}}ids.reverse();nm.reverse();sp.reverse();
   const lon=[a.lon,...ids.map(i=>LON[i]),b.lon],lat=[a.lat,...ids.map(i=>LAT[i]),b.lat],names=[0,...nm,0],sps=[30,...sp,30];
   const cum=[0];let hrs=0;for(let i=1;i<lon.length;i++){const d=hav(lat[i-1],lon[i-1],lat[i],lon[i])*(i===1||i===lon.length-1?1.25:1.03);cum.push(cum[i-1]+d);hrs+=d/(sps[i-1]||48)}
-  r={lon,lat,X:lon.map(v=>v*R2),Y:lat.map(mY),names,cum,miles:cum[cum.length-1],hrs}}
+  r={lon,lat,X:lon.map(v=>v*R2),Y:lat.map(mY),names,cum,miles:cum[cum.length-1],hrs,ids}}
+ if(alt){if(r){const f=route(a,b,free,0);if(f&&f.ids){const E=new Set();for(let i=1;i<f.ids.length;i++)E.add(f.ids[i-1]*n+f.ids[i]);let sh=0;for(let i=1;i<r.ids.length;i++)if(E.has(r.ids[i-1]*n+r.ids[i]))sh++;if(sh/Math.max(1,r.ids.length-1)>.8||r.hrs>f.hrs*1.5+.5)r=null}}RC.set(key,r);return r}
  if(!r&&BL){r=route(a,b,true);if(r)r={...r,noDetour:true}}
  /* a detour much longer than the direct route isn't a real answer: keep the direct route and warn about each low bridge */
  else if(r&&BL){const fr=route(a,b,true);if(fr&&fr!==r&&r.hrs>fr.hrs*1.4+.75)r={...fr,noDetour:true,detourH:r.hrs-fr.hrs}}
@@ -417,7 +432,9 @@ const cfac=c=>c.t1080?c.t1080/rawMin(c,.1,.8,1e4):1;
 function chargeMin(c,a,b,cap){return rawMin(c,a,b,cap||+S.set.charger)*cfac(c)}
 const t1080=c=>Math.round(rawMin(c,.1,.8,350)*cfac(c));
 const FARC=new Map();function farOff(s){if(s.lon==null||!ready)return false;const k=s.lon+','+s.lat;if(FARC.has(k))return FARC.get(k);const u=snap(s.lon,s.lat),f=hav(s.lat,s.lon,LAT[u],LON[u])>60;FARC.set(k,f);return f}
-function legs(){const st=S.trip.stops;return st.map((s,i)=>{if(!i)return null;const a=st[i-1];if(ready&&resolve(a)&&resolve(s)){const fs=[a,s].find(farOff);if(fs)return{r:null,D:null,H:null,far:fs.place}}const r=ready&&resolve(a)&&resolve(s)?route(a,s):null;return{r,D:r?Math.round(r.miles):null,H:r?r.hrs:null}})}
+/* alt: which route option (0 fastest); a leg with no distinct alternative keeps its fastest route */
+function legs(alt){alt=alt==null?(+S.trip.alt||0):alt;const st=S.trip.stops;let any=!alt;const out=st.map((s,i)=>{if(!i)return null;const a=st[i-1];if(ready&&resolve(a)&&resolve(s)){const fs=[a,s].find(farOff);if(fs)return{r:null,D:null,H:null,far:fs.place}}
+ let r=ready&&resolve(a)&&resolve(s)?(alt?route(a,s,false,alt):route(a,s)):null;if(alt){if(r)any=true;else r=ready&&resolve(a)&&resolve(s)?route(a,s):null}return{r,D:r?Math.round(r.miles):null,H:r?r.hrs:null}});out.none=!any;return out}
 /* ---------- real DC fast chargers: app/chargers.json from data-tools/fetch_chargers.py ----------
    stations: [lon, lat, max_kw, dc_ports, network_index, plug_mask(1 CCS,2 NACS,4 CHAdeMO), vehicle_class, name, city, id, kw_estimated, pull_through(1/0/-1)] */
 let CH=null,CHN=[],CHG=new Map(),CHV=0,CHF='';
@@ -448,7 +465,7 @@ function nearRoute(r,list,grid,maxOff){const out=new Map(),pad=maxOff/45;
 /* charging candidates for one leg: real stations within 1.5 mi of the route that fit the car's plug, best one per 3 mi */
 function legCands(r,D,cr){if(!CH||cr.dc===false||!r)return null;if(r._chv!==CHV){r._ch=nearRoute(r,CH,CHG,1.5);r._chv=CHV}
  const fm=fitMask(cr),bk=new Map();
- for(const [j,o] of r._ch){const s=CH[j];if(!(s[5]&fm))continue;const pos=Math.min(D,o.m/r.miles*D),b=Math.floor(pos/3),c={pos,j,off:o.off,kw:fitKw(s,fm),det:Math.round(o.off*2*1.5)};const q=bk.get(b);
+ for(const [j,o] of r._ch){const s=CH[j];if(!(s[5]&fm)||!netOK(s))continue;const pos=Math.min(D,o.m/r.miles*D),b=Math.floor(pos/3),c={pos,j,off:o.off,kw:fitKw(s,fm),det:Math.round(o.off*2*1.5)};const q=bk.get(b);
   if(!q||c.kw>q.kw||(c.kw===q.kw&&(s[3]>CH[q.j][3]||(s[3]===CH[q.j][3]&&c.off<q.off))))bk.set(b,c)}
  return [...bk.values()].sort((a,b)=>a.pos-b.pos)}
 const NETC=[['tesla','#c8102e'],['electrify','#0b8f6a'],['evgo','#1d4ed8'],['chargepoint','#ea580c'],['ionna','#7c3aed'],['rivian','#ca8a04'],['flo','#0e7490'],['blink','#2563eb'],['mercedes','#334155'],['circle k','#dc2626'],['bp pulse','#16a34a'],['shell','#d97706'],['non-networked','#6b7280']];
@@ -466,7 +483,8 @@ function chHTML(j,extra){const s=CH[j],cr=car(),fm=fitMask(cr),fits=!!(s[5]&fm),
   <span class="mut">${fits?'Fits':'Doesn’t fit'} your car (${esc(plugDesc(cr))}). Live availability isn’t in this data.</span>${extra||''}`}
 let CHX=null,CHY=null;
 /* which stations the map shows (map filters only; the planner always uses every fitting station) */
-const chShown=(s,fm)=>(!+S.set.chFit||(s[5]&fm))&&fitKw(s,+S.set.chFit?fm:7)>=(+S.set.chMin||0);
+const netOK=s=>!(S.set.nets&&S.set.nets.length)||S.set.nets.includes(CHN[s[4]]);
+const chShown=(s,fm)=>netOK(s)&&(!+S.set.chFit||(s[5]&fm))&&fitKw(s,+S.set.chFit?fm:7)>=(+S.set.chMin||0);
 /* chargers are grouped on screen: a circle with the number of sites where icons would overlap; tap it to zoom in, or list them when they share one spot */
 function drawCh(vx0,vx1,vy0,vy1,z,dk){if(!CH||!+S.set.chOn||z<900)return;const fm=fitMask(car()),big=z>=3500,GX=big?52:22,GY=big?30:22,grid=new Map(),all=[];
  /* greedy grouping: a site joins the first group whose seed is closer than one icon, else starts a group (no two icons overlap) */
@@ -548,6 +566,38 @@ function rvCard(){const t=trl(),el=$('rvopt');if(!el)return;if(!hasTanks(t)){el.
 function rvLi(x){if(x.none)return `<li><time></time><div class="rvs"><img src="${POIIMG[x.k].src}" alt=""><div><b>No ${x.k==='dump'?'RV dump station':'water fill'} found near this leg</b><span class="mut">Nothing in the data within 3 mi of the route or 15 mi of ${esc(x.place)}. Campgrounds and truck stops often have one.</span></div></div></li>`;
  return `<li><time></time><div class="rvs"><img src="${POIIMG[x.k].src}" alt=""><div><b>${x.k==='dump'?'RV dump':'Water fill'}: ${esc(x.q[2]||(x.k==='dump'?'dump station':'water point'))}</b><span class="mut">${x.near?`${x.off<1?'under 1':Math.round(x.off)} mi from ${esc(x.place)}`:`${x.off<.3?'on the route':'about '+x.off.toFixed(1)+' mi off the route'} · ${x.left<1?'just before':Math.round(x.left)+' mi before'} ${esc(x.place)}`}</span><button class="pill" data-rvadd="${x.k}|${x.j}|${x.li}">Add as a stop</button></div></div></li>`}
 
+/* ---------- battery slider (ABRP-style): charge now and the range it gives at today's pace, weather and trailer ---------- */
+const kwhPerMi=cr=>(1/cr.eff)*(SPD[S.set.speed]||1)*(WX[S.set.weather]||1)*towF();
+const rangeMi=(cr,soc)=>Math.max(0,cr.kwh*soc/100/kwhPerMi(cr));
+const batPct=c=>Math.max(5,Math.min(100,Math.round(+(c.soc??100))));
+function batBox(force){const el=$('batbox');if(!el)return;const cr=car();if(!cr)return;const v=batPct(cr),T=S.set,tr=trl();
+ if(force||el.dataset.car!==cr.id||!$('batS')){el.dataset.car=cr.id;el.innerHTML=`<div class="bat"><div class="bh"><span><b style="font-size:15px">Battery now</b></span><b><span id="batP"></span> <span class="mi" id="batR"></span></b></div>
+  <input type="range" id="batS" min="5" max="100" step="1" value="${v}" aria-label="Battery charge now">
+  <div class="ticks"><span>5%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+  <div class="dnote" id="batN"></div></div>`}
+ const sl=$('batS');if(document.activeElement!==sl)sl.value=v;batShow(+sl.value)}
+function batShow(v){const cr=car();$('batS').style.setProperty('--p',v+'%');$('batP').textContent=v+'%';$('batR').textContent='· about '+Math.round(rangeMi(cr,v))+' mi';
+ $('batN').textContent=`At ${S.set.speed} mph, ${({mild:'mild',hot:'hot',cold:'cold',freezing:'freezing'})[S.set.weather]||'mild'} weather${trl()?', towing '+trlLabel(trl()):''}. Full: about ${Math.round(rangeMi(cr,100))} mi. This is where the trip starts.`}
+let batT=0;function setBat(c,v,live){c.soc=v;if(c.id===car().id)S.trip.stops[0].soc=v;if(live){batShow(v);clearTimeout(batT);batT=setTimeout(()=>{renderEditors();renderOut();save()},140)}else{renderEditors();renderOut()}}
+
+/* ---------- route options (ABRP-style alternatives with labels) ---------- */
+let ALTS=[];
+function roadMiles(LG){const m={};LG.forEach(L=>{if(!L||!L.r)return;const r=L.r,sc=L.D/r.miles;for(let k=1;k<r.lon.length;k++){const nm=NAMES[r.names[k-1]]||'';if(nm)m[nm]=(m[nm]||0)+(r.cum[k]-r.cum[k-1])*sc}});return m}
+function altOptions(cr){const out=[];if(!ready)return out;for(let k=0;k<3;k++){const LG=legs(k);if(k&&LG.none)continue;if(LG.some(L=>L&&(L.far||L.D==null)))return[];const p=plan(cr,false,LG);
+  if(out.some(o=>Math.abs(o.p.miles-p.miles)<1.5&&Math.abs(o.p.road-p.road)<2))continue;out.push({k,LG,p})}
+ if(out.length<2)return out;const f=out[0],fm=roadMiles(f.LG);
+ out.forEach(o=>{if(o===f){o.label='Fastest';return}const m=roadMiles(o.LG);let best='',bv=0;for(const [nm,v] of Object.entries(m)){const d=v-(fm[nm]||0);if(d>bv){bv=d;best=nm}}o.label=best?'Via '+best.replace('SR-','Hwy '):'Alternative route'});
+ const minE=Math.min(...out.map(o=>o.p.used)),minS=Math.min(...out.map(o=>o.p.nFast)),minR=Math.min(...out.map(o=>o.p.road));
+ out.forEach(o=>{o.tags=[];if(o.p.road===minR)o.tags.push('Fastest');if(o.p.used<=minE+.01&&out.length>1&&o.p.used<f.p.used-.5)o.tags.push('Saves energy');if(o.p.nFast===minS&&o.p.nFast<f.p.nFast)o.tags.push('Fewer stops')});return out}
+function altCard(cr){const el=$('alts');ALTS=altOptions(cr);if(ALTS.length<2){el.innerHTML='';return}const cur=+S.trip.alt||0,f=ALTS[0];
+ el.innerHTML=`<b style="font-size:15px">Route options</b><div class="altl">${ALTS.map(o=>{const d=o.p.road-f.p.road;return `<button data-alt="${o.k}" aria-pressed="${o.k===cur}"><span><span class="t">${esc(o.label)}</span>${o.tags.filter(t=>t!==o.label).map(t=>`<span class="tg">${t}</span>`).join('')}<span class="mut" style="display:block">${Math.round(o.p.miles)} mi · ${o.p.nFast} ${o.p.nFast===1?'stop':'stops'} · $${Math.round(o.p.cost)}</span></span><span class="r"><b>${hm(o.p.road)}</b><span class="mut" style="display:block">${o===f?'':(d>=0?'+':'−')+hm(Math.abs(d))}</span></span></button>`}).join('')}</div>`}
+
+/* ---------- spoken directions in drive mode (Waze-style) ---------- */
+const canSpeak=()=>{try{return 'speechSynthesis' in window&&typeof SpeechSynthesisUtterance==='function'}catch(e){return false}};
+function say(t){if(!+S.set.voice||!canSpeak())return;try{const u=new SpeechSynthesisUtterance(t);u.rate=1.02;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
+const dirWord={N:'north',S:'south',E:'east',W:'west'},spokenRoad=n=>String(n||'').replace(/^I-/,'Interstate ').replace(/^US-/,'U.S. ').replace(/^SR-/,'Highway ').replace(/^Hwy /,'Highway ');
+const ftSpoken=h=>{let f=Math.floor(h),i=Math.round((h-f)*12);if(i===12){f++;i=0}return f+' feet'+(i?' '+i+' inches':'')};
+
 /* fastest charging: dynamic program over candidate stops every ~12 mi and battery level in 0.5% steps,
    minimizing charge time + 5 min per stop, never arriving anywhere below the reserve */
 const CTC=new Map();
@@ -604,7 +654,7 @@ function plan(cr,ignore,LG){
  }
  ev.forEach(e=>{if(e.clock!=null)e.day=Math.floor(e.clock/1440)+1});{let n=0;ev.forEach(e=>{if(e.t!=='plug')e.n=++n})}day=Math.max(...ev.map(e=>e.day||1));
  const low=Math.min(...pts.map(p=>p[1]));
- return{ev,pts,miles:mile,drive,chg,nFast,road:drive+chg,cost:fastK*T.fast+Math.max(0,used-fastK)*T.home,low,missing,err,days:day,off:dep.off,now:dep.now,legs:LG,real:!!CH&&cr.dc!==false};
+ return{ev,pts,miles:mile,drive,chg,nFast,used,road:drive+chg,cost:fastK*T.fast+Math.max(0,used-fastK)*T.home,low,missing,err,days:day,off:dep.off,now:dep.now,legs:LG,real:!!CH&&cr.dc!==false};
 }
 
 /* ---------- directions ---------- */
@@ -658,6 +708,7 @@ function draw(){
  const rw=Math.max(5,Math.min(9,z/1200));
  const offPts=(r,d)=>{const P=[];for(let i=0;i<r.X.length;i++)P.push([sx(r.X[i]),sy(r.Y[i])]);const O=[];for(let i=0;i<P.length;i++){const a=P[Math.max(0,i-1)],b=P[Math.min(P.length-1,i+1)];let dx=b[0]-a[0],dy=b[1]-a[1];const l=Math.hypot(dx,dy)||1;O.push([P[i][0]-dy/l*d,P[i][1]+dx/l*d])}return O};
  const nLegs=PLAN?PLAN.legs.filter(Boolean).length:0,OFF=nLegs>1?Math.max(3,rw*.6):0;
+ if(PLAN&&ALTS.length>1){ctx.strokeStyle=dk?'#4b5563':'#9ca3af';ctx.lineWidth=Math.max(3,rw-2);for(const o of ALTS){if(o.k===(+S.trip.alt||0))continue;o.LG.forEach(L=>{if(!L||!L.r)return;poly(L.r.X,L.r.Y);ctx.stroke()})}}
  if(PLAN){for(const pass of [0,1])PLAN.legs.forEach((L,li)=>{if(!L||!L.r)return;const O=offPts(L.r,OFF);ctx.beginPath();O.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.strokeStyle=pass?legCol(li):(dk?'#0b1220':'#ffffff');ctx.lineWidth=pass?rw:rw+5;ctx.stroke()});
   PLAN.legs.forEach((L,li)=>{if(!L||!L.r)return;let acc=0,px=null,py=null;const gap=110;ctx.fillStyle='#fff';const O=offPts(L.r,OFF);
    for(let i=0;i<O.length;i++){const x=O[i][0],y=O[i][1];if(px!=null){const d=Math.hypot(x-px,y-py);acc+=d;if(acc>gap&&d>0&&x>-20&&x<W+20&&y>-20&&y<H+20){acc=0;const a=Math.atan2(y-py,x-px),mx=(x+px)/2,my=(y+py)/2;ctx.save();ctx.translate(mx,my);ctx.rotate(a);ctx.beginPath();ctx.moveTo(4,0);ctx.lineTo(-3,-4);ctx.lineTo(-1,0);ctx.lineTo(-3,4);ctx.closePath();ctx.fill();ctx.restore()}}px=x;py=y}})}
@@ -750,9 +801,11 @@ $('pop').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(b.dataset.chzoom!=null){const j=+b.dataset.chzoom;flyTo(CHX[j],CHY[j],Math.min(ZMAX,Math.max(V.z*6,120000)));$('pop').style.display='none';return}
  if(b.dataset.chadd!=null){const s=CH[+b.dataset.chadd],st=S.trip.stops;st.splice(Math.max(1,st.length-1),0,{place:s[7].includes(s[8].split(',')[0])?s[7]:s[7]+', '+s[8],lon:s[0],lat:s[1],charge:true,soc:80});$('pop').style.display='none';renderEditors();renderOut(true);toast('Added as a stop. You’ll charge to 80% there; change it in Trip.');return}
  if(b.dataset.unrep){removeReport(b.dataset.unrep);$('pop').style.display='none'}});
+let TOPN=null;function topNets(){if(!CH)return[];if(!TOPN){const c={};CH.forEach(s=>{const n=CHN[s[4]];if(n&&n!=='Non-Networked')c[n]=(c[n]||0)+1});TOPN=Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,12).map(x=>x[0])}return TOPN.concat((S.set.nets||[]).filter(n=>!TOPN.includes(n)))}
 function laySet(){const R=S.set,on=!!+R.chOn;$('lay').innerHTML=`<h4>Chargers on the map</h4>
  <label class="tg"><span>Show chargers</span><input type="checkbox" data-ly="chOn" ${on?'checked':''}></label>
  <label class="tg"><span>Only ones that fit ${esc(car().nick||'my car')}<span class="mut" style="display:block">${esc(plugNames(fitMask(car())).join(' + '))}</span></span><input type="checkbox" data-ly="chFit" ${+R.chFit?'checked':''}></label>
+ <div class="tg" style="display:block"><span>Networks<span class="mut" style="display:block">${(R.nets||[]).length?'Map and trip plan use only these':'All networks'}</span></span><div class="kws">${topNets().map(n=>`<button class="pill" data-net="${esc(n)}" aria-pressed="${(R.nets||[]).includes(n)}">${esc(n)}</button>`).join('')}${(R.nets||[]).length?'<button class="pill" data-net="">Show all</button>':''}</div></div>
  <div class="tg" style="display:block"><span>Minimum power</span><div class="kws">${[[0,'Any'],[50,'50+ kW'],[150,'150+ kW'],[250,'250+ kW']].map(([v,l])=>`<button class="pill" data-lyk="${v}" aria-pressed="${(+R.chMin||0)===v}">${l}</button>`).join('')}</div></div>
  <h4 style="margin-top:10px">Towing</h4>
  <label class="tg"><span>Low bridges<span class="mut" style="display:block">${trl()?'Shows the ones lower than your trailer + 6 in; all of them when zoomed in close':'Shown only when your trip has a trailer'}</span></span><input type="checkbox" data-ly="brOn" ${+R.brOn?'checked':''}></label>
@@ -760,7 +813,8 @@ function laySet(){const R=S.set,on=!!+R.chOn;$('lay').innerHTML=`<h4>Chargers on
  <p class="leg">Number on a charger: fast chargers at the site. Faded: doesn’t fit your car. Dark circle: several sites (green ring: how many fit); tap it to zoom in or list them. These filters change the map only.</p>`}
 $('layBtn').onclick=()=>{const l=$('lay'),on=!l.classList.contains('on');if(on){laySet();const t=parseFloat(getComputedStyle(l).top)||14;l.style.maxHeight=Math.max(160,innerHeight-insets().b-t-12)+'px'}l.classList.toggle('on',on);$('layBtn').setAttribute('aria-expanded',on)};
 $('lay').addEventListener('change',e=>{const k=e.target.dataset.ly;if(!k)return;S.set[k]=e.target.checked?1:0;save();req()});
-$('lay').addEventListener('click',e=>{const b=e.target.closest('[data-lyk]');if(!b)return;S.set.chMin=+b.dataset.lyk;save();laySet();req()});
+$('lay').addEventListener('click',e=>{const nb=e.target.closest('[data-net]');if(nb){const n=nb.dataset.net;let L=S.set.nets||[];L=!n?[]:L.includes(n)?L.filter(x=>x!==n):L.concat([n]);S.set.nets=L;save();laySet();renderOut();return}
+ const b=e.target.closest('[data-lyk]');if(!b)return;S.set.chMin=+b.dataset.lyk;save();laySet();req()});
 cv.addEventListener('pointerdown',()=>{if($('lay').classList.contains('on')){$('lay').classList.remove('on');$('layBtn').setAttribute('aria-expanded','false')}});
 {
 }
@@ -794,7 +848,7 @@ function renderEditors(){
  $('trip').innerHTML=st.map((s,i)=>{const first=i===0,last=i===n-1,L=i?legs()[i]:null;
   return `<div class="st"><span class="dot">${String.fromCharCode(65+i)}</span><div>
    <input class="pl" data-i="${i}" value="${esc(s.place||'')}" placeholder="${first?'Starting from':last?'Where to?':'Add a stop'}" autocomplete="off" aria-label="${first?'Start':last?'Destination':'Stop'}" role="combobox" aria-controls="sugg">
-   <div class="opts">${first?`<span class="soc">Leaving with<select data-i="0" data-k="soc">${opts(PCT,s.soc??100,pf)}</select></span>`:
+   <div class="opts">${first?`<span class="soc">Leaving with <b>${s.soc??100}%</b> (battery slider above)</span>`:
    `<button class="pill" data-i="${i}" data-tg="charge" aria-pressed="${!!s.charge}">${BOLT} I can charge here</button>${!last?`<button class="pill" data-i="${i}" data-tg="night" aria-pressed="${!!s.night}">Overnight</button>`:''}
     ${s.charge&&!last?`<span class="soc">Leave with<select data-i="${i}" data-k="soc">${opts(PCT,s.soc??90,pf)}</select></span>`:''}
     ${L&&L.r?`<span class="soc">${Math.round(L.r.miles)} mi</span>`:''}`}</div></div>
@@ -803,6 +857,7 @@ function renderEditors(){
  $('planbox').innerHTML=[['free','Free','1 car · 1 trailer'],['plus','Plus','Every car and trailer · compare']].map(([v,l,d])=>`<button data-plan="${v}" aria-pressed="${S.plan===v}"><b>${l}</b><span class="mut">${d}</span></button>`).join('');
  $('cars').innerHTML=S.cars.map((c,i)=>`<div class="card${lk(i)}"><div class="hd"><span>${lk(i)?'Needs Plus':i===0?'Main car':'Car '+(i+1)}</span>${S.cars.length>1&&(plus()||i>0)?`<button class="x" data-rm="${c.id}" aria-label="Remove car">×</button>`:''}</div>
   <b>${esc(c.name)}</b><span class="mut">${carSpec(c)}</span>
+  ${(()=>{const v=batPct(c);return `<div class="bat"><div class="bh"><span><b style="font-size:15px">Battery now</b></span><b><span data-batp="${c.id}">${v}%</span> <span class="mi" data-batr="${c.id}">· about ${Math.round(rangeMi(c,v))} mi</span></b></div><input type="range" min="5" max="100" step="1" value="${v}" data-bat="${c.id}" style="--p:${v}%" aria-label="Battery charge now for ${esc(c.nick||c.name)}"></div>`})()}
   <label class="f">Charge port<select data-c="${c.id}" data-k="plug">${['CCS','NACS','CHAdeMO'].map(p=>`<option value="${p}" ${p===carPlug(c)?'selected':''}>${p==='NACS'?'NACS (Tesla)':p}${!c.plug&&p===carPlug(c)?' (guessed, please check)':''}</option>`).join('')}</select></label>
   ${c.dc===false?'':`<div class="f">Adapters you carry<div class="chips2">${['CCS','NACS','CHAdeMO'].filter(p=>p!==carPlug(c)).map(p=>`<button class="pill" data-ad="${c.id}" data-p="${PBIT[p]}" aria-pressed="${!!((+c.adapters||0)&PBIT[p])}">${p==='NACS'?'NACS (Tesla)':p} adapter</button>`).join('')}</div><span class="mut">Fast chargers with these plugs count too.</span></div>`}
   <label class="f">Nickname<select data-c="${c.id}" data-k="nick">${NICK.map(n=>`<option value="${esc(n)}" ${n===(c.nick||'')?'selected':''}>${n?esc(n):'None'}</option>`).join('')}</select></label>
@@ -829,7 +884,9 @@ function renderOut(refit){
   (plus()&&S.cars.length>1?`<div class="chips2">${S.cars.map(c=>`<button class="pill" data-sel="${c.id}" aria-pressed="${c.id===cr.id}">${esc(c.nick||c.name)}</button>`).join('')}</div>`:'')+
   (!plus()&&S.cars.length>1?`<p class="mut" style="margin:6px 0 0">Switching between your ${S.cars.length} cars is part of Plus. <button class="linkb" data-plan="plus">Preview Plus</button></p>`:'');
  $('tow').innerHTML=`<option value="">None</option>`+S.trailers.map(t=>{const on=AT().includes(t);return `<option value="${t.id}" ${on?'':'disabled'} ${on&&t.id===S.trip.trailer?'selected':''}>${esc(trlLabel(t))} (${Number(t.lb).toLocaleString()} lb)${on?'':' · Plus'}</option>`}).join('');
- const LG=legs(),p=plan(cr,false,LG),base=plan(cr,true,LG);PLAN=p;
+ if(cr.soc==null)cr.soc=+(S.trip.stops[0].soc??100);
+ if(+S.trip.alt&&legs(+S.trip.alt).none)S.trip.alt=0;
+ const LG=legs(),p=plan(cr,false,LG),base=plan(cr,true,LG);PLAN=p;batBox();altCard(cr);
  const fin=p.ev[p.ev.length-1],sv=base.nFast-p.nFast,sm=base.road-p.road;
  /* low clearances: what's left on the chosen route, and what the detour avoided */
  let clr=[],avoided=0,noDet=false;const avS=new Set();if(tr&&POI&&!p.missing){let off=0;const st=S.trip.stops;LG.forEach((L,i)=>{if(!L)return;if(L.r){const sc=L.D/L.r.miles;lowOn(L.r).forEach(x=>clr.push({...x,mile:off+x.m*sc,li:i}));if(L.r.noDetour)noDet=Math.max(+noDet||0,L.r.detourH||.01);
@@ -927,17 +984,19 @@ function showSug(inp,fromMB){sFor=inp;const q=inp.value.trim(),ch=coordHit(q);le
  if(!sList.length&&!note){sug.style.display='none';return}
  sug.innerHTML=sList.map((p,i)=>`<li role="option" data-k="${i}" aria-selected="false"${p.mb?' class="mbx"':''}><span>${esc(p.name)}</span><span class="mut">${esc(p.st)}${p.mb?'<span class="src">Mapbox</span>':''}</span></li>`).join('')+(note?`<li class="note" aria-disabled="true">${esc(note)}</li>`:'');
  const box=$('p-trip').getBoundingClientRect(),r=inp.getBoundingClientRect();sug.style.left=(r.left-box.left)+'px';sug.style.top=(r.bottom-box.top+4)+'px';sug.style.width=r.width+'px';sug.style.display='block'}
-function pickSug(i){const p=sList[i];if(!p||!sFor)return;const s=S.trip.stops[+sFor.dataset.i];s.place=p.label;s.lon=p.lon;s.lat=p.lat;s.miles='';const isLast=+sFor.dataset.i===S.trip.stops.length-1;sug.style.display='none';sFor=null;renderEditors();renderOut(true);if(isLast&&!wideScr()){document.activeElement?.blur?.();setSheet('peek',true)}}
+function pickSug(i){const p=sList[i];if(!p||!sFor)return;S.trip.alt=0;const s=S.trip.stops[+sFor.dataset.i];s.place=p.label;s.lon=p.lon;s.lat=p.lat;s.miles='';const isLast=+sFor.dataset.i===S.trip.stops.length-1;sug.style.display='none';sFor=null;renderEditors();renderOut(true);if(isLast&&!wideScr()){document.activeElement?.blur?.();setSheet('peek',true)}}
 sug.addEventListener('pointerdown',e=>{const li=e.target.closest('li');if(li){e.preventDefault();if(li.dataset.k!=null)pickSug(+li.dataset.k)}});
 
 /* events */
 document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;
+ if(t.id==='batS'){setBat(car(),+t.value,true);return}
+ if(t.dataset.bat){const c=S.cars.find(x=>x.id===t.dataset.bat);if(!c)return;const v=+t.value;c.soc=v;t.style.setProperty('--p',v+'%');const P=document.querySelector(`[data-batp="${c.id}"]`),Rr=document.querySelector(`[data-batr="${c.id}"]`);if(P)P.textContent=v+'%';if(Rr)Rr.textContent='· about '+Math.round(rangeMi(c,v))+' mi';if(c.id===car().id){S.trip.stops[0].soc=v;clearTimeout(batT);batT=setTimeout(()=>{batBox();renderOut();save()},140)}else save();return}
  if(t.classList.contains('pl')){const s=S.trip.stops[+t.dataset.i];s.place=t.value;delete s.lon;delete s.lat;showSug(t);return}
  if(t.dataset.i!=null){S.trip.stops[+t.dataset.i][k]=t.value}
  else if(t.dataset.c){const c=S.cars.find(x=>x.id===t.dataset.c);c[k]=k==='nick'||k==='plug'?t.value:(parseFloat(t.value)||c[k]);if(k==='plug'){c.adapters=(+c.adapters||0)&~PBIT[c.plug];renderEditors()}}
  else if(t.dataset.t){const x=S.trailers.find(q=>q.id===t.dataset.t);if(k==='nick')x.nick=t.value;else if(k==='type'){x.type=t.value;x.name=TTm[t.value][1];x.lb=TTm[t.value][2];x.ft=TTm[t.value][3];x.ht=TTm[t.value][5];renderEditors()}else{x[k]=parseFloat(t.value)||x[k];if(k==='ht'){x.htSet=1;renderEditors()}}}
  else if(t.id==='tow')S.trip.trailer=t.value;
- else if(t.id==='carSel')S.sel=t.value;
+ else if(t.id==='carSel'){S.sel=t.value;S.trip.stops[0].soc=batPct(car())}
  else if(t.id==='mk'||t.id==='md'){fillPick(t.id);return}else if(t.id==='vr'){showSpec();return}else if(t.id==='ttype')return;
  else if(t.dataset.s)S.set[t.dataset.s]=t.dataset.s==='weather'?t.value:(isNaN(parseFloat(t.value))?S.set[t.dataset.s]:parseFloat(t.value));
  else if(t.id==='leave')S.trip.leave=t.value||'08:00';
@@ -951,7 +1010,8 @@ document.addEventListener('keydown',e=>{if(!sFor||sug.style.display!=='block')re
 document.addEventListener('focusin',e=>{if(e.target.classList?.contains('pl')&&innerWidth<900&&sheet!=='full')setSheet('full')});
 document.addEventListener('focusout',e=>{if(e.target.classList?.contains('pl'))setTimeout(()=>{if(document.activeElement!==e.target){sug.style.display='none';const s=S.trip.stops[+e.target.dataset.i];if(s&&s.lon==null&&resolve(s)){renderEditors();renderOut(true)}}},150)});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const st=S.trip.stops;let refit=false;
- if(b.dataset.sel){S.sel=b.dataset.sel;renderOut(true);return}
+ if(b.dataset.sel){S.sel=b.dataset.sel;S.trip.stops[0].soc=batPct(car());renderEditors();renderOut(true);return}
+ if(b.dataset.alt!=null){S.trip.alt=+b.dataset.alt;renderOut(true);return}
  if(b.dataset.rv){S.trip.rv={...(S.trip.rv||{}),[b.dataset.rv]:!(S.trip.rv||{})[b.dataset.rv]};renderOut();return}
  if(b.dataset.rvadd){const [k,j,li]=b.dataset.rvadd.split('|'),q=POI[k][+j];if(q){const lab=(q[2]||(k==='dump'?'RV dump station':'Water fill'))+(q[2]?'':' near '+(nearestPlace(q[0],q[1])||''));S.trip.stops.splice(+li,0,{place:lab.trim(),lon:q[0],lat:q[1]});renderEditors();renderOut(true);toast((k==='dump'?'RV dump':'Water fill')+' added as a stop')}return}
  if(b.dataset.ad){const c=S.cars.find(x=>x.id===b.dataset.ad);if(c){c.adapters=((+c.adapters||0)^+b.dataset.p)&7}renderEditors();renderOut();return}
@@ -961,7 +1021,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(b.id==='cUse'||b.id==='cAdd'){useCar(b.id==='cAdd');return}
  if(b.dataset.unrep){removeReport(b.dataset.unrep);$('pop').style.display='none';return}
  if(b.dataset.tg){const s=st[+b.dataset.i];s[b.dataset.tg]=!s[b.dataset.tg];if(b.dataset.tg==='charge'&&s.charge&&s.soc==null)s.soc=90}
- else if(b.dataset.del){st.splice(+b.dataset.del,1);refit=true}
+ else if(b.dataset.del){st.splice(+b.dataset.del,1);S.trip.alt=0;refit=true}
  else if(b.dataset.plan){S.plan=b.dataset.plan;if(!plus()){S.sel=S.cars[0]?.id;if(S.trip.trailer&&S.trip.trailer!==S.trailers[0]?.id)S.trip.trailer=''}}
  else if(b.dataset.rm){S.cars=S.cars.filter(c=>c.id!==b.dataset.rm);if(S.sel===b.dataset.rm)S.sel=S.cars[0].id}
  else if(b.dataset.rmt){S.trailers=S.trailers.filter(t=>t.id!==b.dataset.rmt);if(S.trip.trailer===b.dataset.rmt)S.trip.trailer=''}
@@ -975,15 +1035,23 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
 
 /* ---------- drive preview ---------- */
 let last=0;
-function startDrive(){if(!PLAN||PLAN.missing)return;document.body.classList.add('driving');$('pop').style.display='none';DRV={done:0,run:true,spd:1,follow:true,hold:0,pos:null,fi:0,gps:false};V.z=Math.max(V.z,9000);last=performance.now();
+function startDrive(){if(!PLAN||PLAN.missing)return;setTimeout(()=>{const nc=PLAN.ev.find(e=>e.t==='fast'),fin=PLAN.ev[PLAN.ev.length-1];say(`Starting the route to ${fin.place||'your destination'}. ${nc?`First charging stop in ${Math.round(nc.mile)} miles${nc.stn!=null?' at '+CH[nc.stn][7]:''}.`:'No charging stops needed.'}`)},300);document.body.classList.add('driving');$('pop').style.display='none';DRV={done:0,run:true,spd:1,follow:true,hold:0,pos:null,fi:0,gps:false};V.z=Math.max(V.z,9000);last=performance.now();
  const sim=()=>{if(DRV&&!DRV.gps)toast("Live GPS isn't available here, so the trip is simulated")};
  try{if(navigator.geolocation){DRV.watch=navigator.geolocation.watchPosition(pos=>{if(!DRV)return;const c=pos.coords,pr=project(c.longitude,c.latitude);DRV.gps=true;DRV.real={lon:c.longitude,lat:c.latitude};DRV.off=pr.off;DRV.done=pr.mile;DRV.mph=c.speed!=null?c.speed*2.237:null},sim,{enableHighAccuracy:true,maximumAge:2000,timeout:8000})}else sim()}catch(e){sim()}
  requestAnimationFrame(tick)}
 function stopDrive(){if(DRV&&DRV.watch!=null)try{navigator.geolocation.clearWatch(DRV.watch)}catch(e){}$('alertc').style.display='none';DRV=null;document.body.classList.remove('driving');$('nextc').style.display='none';fitRoute()}
 $('exit').onclick=stopDrive;$('pause').onclick=()=>{if(!DRV)return;DRV.run=!DRV.run;$('pause').textContent=DRV.run?'Pause':'Resume';last=performance.now();if(DRV.run)requestAnimationFrame(tick)};
+$('voice').onclick=()=>{S.set.voice=+S.set.voice?0:1;save();voiceBtn();if(+S.set.voice){if(!canSpeak()){toast('Spoken directions aren’t available in this browser');S.set.voice=0;voiceBtn();return}say('Voice guidance on')}else try{speechSynthesis.cancel()}catch(e){}};
+function voiceBtn(){const b=$('voice');b.textContent=+S.set.voice?'Voice on':'Voice off';b.setAttribute('aria-pressed',!!+S.set.voice)}voiceBtn();
 $('spd').onclick=()=>{if(!DRV)return;DRV.spd=DRV.spd===1?4:DRV.spd===4?12:1;$('spd').textContent=DRV.spd+'×'};
 function posAt(m){let off=0;for(const L of PLAN.legs){if(!L)continue;const D=L.D||0;if(m<=off+D||L===PLAN.legs[PLAN.legs.length-1]){return L.r?pointAt(L.r,Math.min(D,m-off)*(L.r.miles/(D||1))):null}off+=D}return null}
 function socAt(m){const P=PLAN.pts;let v=P[0][1];for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];if(b[0]<=m){v=b[1];continue}if(a[0]<=m&&b[0]>m&&!b[2]){v=a[1]+(b[1]-a[1])*(m-a[0])/(b[0]-a[0]);break}if(a[0]>m)break}return v}
+function speakAhead(m,st,nx,soc){if(!+S.set.voice||!DRV||(!DRV.gps&&DRV.spd!==1)||DRV.hold>0)return;const S2=DRV.said||(DRV.said=new Set()),once=(k,t)=>{if(!S2.has(k)){S2.add(k);say(t)}};
+ if(st&&nx){const left=st.start+st.mi-m;if(left<2&&left>.6)once('s2'+nx.start,`In 2 miles, continue onto ${spokenRoad(nx.name)} ${dirWord[nx.dir]||''}`);else if(left<=.6&&left>0)once('s0'+nx.start,`Continue onto ${spokenRoad(nx.name)} ${dirWord[nx.dir]||''}`)}
+ const nc=PLAN.ev.find(e=>e.t==='fast'&&e.mile>m);if(nc&&nc.mile-m<5)once('c'+nc.mile,`Charging stop in ${Math.max(1,Math.round(nc.mile-m))} miles${nc.stn!=null?', '+CH[nc.stn][7]:''}. Charge to ${Math.round(nc.to*100)} percent.`);
+ const lc=(PLAN.clr||[]).find(x=>x.mile>m&&x.mile-m<2);if(lc)once('b'+lc.j,`Low bridge ahead, ${ftSpoken(lc.c[2])}.`);
+ const ah=ONROUTE.find(r=>r.mile>m&&r.mile-m<2);if(ah)once('r'+ah.id,`${REPm[ah.t][1]} reported ahead.`);
+ if(soc<.12)once('low',`Battery low, ${Math.round(soc*100)} percent.`)}
 function tick(t){if(!DRV)return;const dt=Math.min(.1,(t-last)/1000);last=t;
  if(DRV.run&&!DRV.gps){if(DRV.hold>0)DRV.hold-=dt;else{const prev=DRV.done;DRV.done=Math.min(PLAN.miles,DRV.done+dt*DRV.spd*6);
    const f=PLAN.ev.find(e=>(e.t==='fast'||e.t==='arrive')&&e.mile>prev+1e-6&&e.mile<=DRV.done+1e-6);if(f&&f.mile<PLAN.miles-.01){DRV.done=f.mile+.001;DRV.hold=2.2;DRV.msg=f.t==='fast'?`Charging ${pc(f.from)} → ${pc(f.to)} · ${hm(f.min)}`:`Arrived ${f.place}`}}}
@@ -998,6 +1066,7 @@ function tick(t){if(!DRV)return;const dt=Math.min(.1,(t-last)/1000);last=t;
  else if(ah)$('alertc').innerHTML=`${repSVG(ah.t,30)}${esc(REPm[ah.t][1])} reported ahead · ${Math.max(0,ah.mile-m).toFixed(1)} mi`;
  if(DRV.pos&&(DRV.limAt==null||Math.abs(DRV.limAt-m)>1||DRV.limRoad!==(st&&st.name))){DRV.limAt=m;DRV.limRoad=st&&st.name;$('slimN').textContent=speedLimit(st?st.name:'',DRV.pos.lon,DRV.pos.lat)}
  if(DRV.gps&&DRV.off>.6){$('bRoad').textContent='Off route';$('bDist').textContent=`${DRV.off.toFixed(1)} mi from the planned route`}
+ speakAhead(m,st,nx,soc);
  $('dEta').innerHTML=`<span class="num">${clk(fin.clock)}</span> <span class="batt" style="--p:${Math.max(0,soc).toFixed(2)};--g:${soc<.15?'#c8102e':'#16a34a'}"><i></i>${pc(soc)}</span>`;
  $('dSub').textContent=`${Math.max(0,PLAN.miles-m).toFixed(0)} mi left · arrive with ${pc(fin.soc)}${DRV.gps&&DRV.mph!=null?' · '+Math.round(DRV.mph)+' mph':DRV.gps?'':' · simulated'}`;
  if(m>=PLAN.miles-.01){$('bRoad').textContent='You have arrived';$('bDist').textContent=fin.place;DRV.run=false;$('pause').textContent='Resume'}

@@ -100,7 +100,14 @@ Still open:
   chargers. A street-level base map (Mapbox tiles through the connector, or the phone app) would fix that.
 - Network filter (e.g. only Electrify America + Tesla) in the layers panel.
 
-## 5. Other ideas
+## 5. ABRP / Waze parity (branch `abrp-waze-parity`)
+Done: battery slider with range (trip + Garage), route options with labels, network filter, spoken directions.
+Biggest remaining gaps, in order: live traffic and real ETAs; a street-level base map and turn-by-turn on real
+streets (needs a routing engine, e.g. Mapbox Directions through the connector); live charger availability; live car
+data (state of charge from the car); charger amenities, photos, opening hours and reliability; CarPlay / Android Auto
+(needs a native app); speed cameras and hazard data beyond our own driver reports. Full report: see the chat on Dec 9, 2026.
+
+## 6. Other ideas
 - Live charger availability: needs a live feed (OCPI feeds from networks, or a commercial API).
 - Phone app with live GPS navigation and a street-level map.
 - Gas, hybrid and diesel vehicles (planned for March).
