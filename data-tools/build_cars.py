@@ -78,6 +78,8 @@ def spec(make,base,model,year,rng):
     if make=='Nissan' and 'leaf' in b:
         if year>=2026: return (52,52) if rng<220 else (75,75)
         return (40,39) if rng<200 else (62,60)
+    if make=='Toyota' and b=='c-hr' and year>=2026: return (74.7,74.7)
+    if make=='Toyota' and b=='bz' and year>=2026: return (57.7,57.7) if '200 ah' in m else (74.7,74.7)
     if make=='Dodge' and 'charger' in b: return (100.5,94)
     if make=='Jeep' and 'wagoneer' in b: return (100.5,94)
     if make=='Fiat' and '500' in b: return (42,37.3)
@@ -134,6 +136,98 @@ for x in rows:
     eff=round(.92*rng/usable,2)
     key=(make,base,yr,mdl,DR(x['drive']),int(rng))
     out[key]=[make,base,yr,mdl,DR(x['drive']),int(rng),usable,eff,kw(make,base,mdl,usable,rng,yr),gross,est,alias(make,base,mdl,rng),t1080(make,base,mdl,yr,rng),BODY(x['VClass'])]
+# ---- dealer trim names (what's on the window sticker), mapped from EPA configurations
+import re as _r2
+def dealer(mk,b,y,m,dr,rng,gross):
+    b=b.lower();m=m.lower();w=lambda x:_r2.search(r'\b'+x+r'\b',m)
+    if mk=='Ford' and b=='mustang mach-e' and y>=2024:
+        if 'rally' in m: return ['Rally']
+        if w('gt'): return ['GT']
+        ext='extended' in m
+        if dr=='RWD': return ['Premium RWD Extended Range'] if ext else ['Select RWD','Premium RWD']
+        return ['Premium AWD Extended Range'] if ext else ['Select AWD','Premium AWD']
+    if mk=='Ford' and 'lightning' in b and y>=2024:
+        if 'platinum' in m or 'er2' in m: return ['Platinum']
+        if 'pro' in m: return ['Pro Extended Range'] if (gross or 0)>100 else ['Pro Standard Range']
+        return ['Pro Standard Range','XLT Standard Range'] if (gross or 0)<100 else ['XLT Extended Range','Flash','Lariat']
+    if mk=='Chevrolet' and b=='equinox' and y>=2024: return ['LT '+dr,'RS '+dr]
+    if mk=='Chevrolet' and b=='blazer' and y>=2024:
+        if w('ss'): return ['SS']
+        if dr=='RWD': return ['RS RWD']
+        if dr=='FWD': return ['RS FWD'] if '22' in m else ['LT FWD']
+        return ['LT AWD','RS AWD']
+    if mk=='Chevrolet' and b=='silverado':
+        c=m.replace(' ','')
+        if y==2024: return ['WT Max Range'] if rng>=440 else ['RST First Edition']
+        if y==2025:
+            if '2wt' in c: return ['WT Standard Range']
+            if '5wt' in c: return ['WT Extended Range']
+            if '8wt' in c: return ['WT Max Range']
+            return ['LT Extended Range'] if '11kw' in c else ['RST Extended Range','Trail Boss Extended Range']
+        if 'maxrangewt' in c: return ['WT Max Range']
+        if 'extrangewt' in c: return ['WT Extended Range']
+        if 'stdrangewt' in c: return ['WT Standard Range']
+        if 'stdrange' in c: return ['LT Standard Range']
+        if 'extrange' in c:
+            if y>=2027: return ['LT Extended Range','RST Extended Range','Trail Boss Extended Range']
+            return ['LT Extended Range'] if '11kw' in c else ['RST Extended Range','Trail Boss Extended Range']
+    if mk=='Hyundai' and b=='ioniq 5' and y>=2025:
+        if 'standard' in m: return ['SE Standard Range RWD']
+        if 'xrt' in m: return ['XRT AWD']
+        if m.endswith(' n') or w('n'): return ['N']
+        if dr=='RWD': return ['SE RWD','SEL RWD','Limited RWD']
+        return ['Limited AWD'] if '20' in m else ['SE AWD','SEL AWD']
+    if mk=='Hyundai' and b=='ioniq 6' and y>=2025:
+        if 'standard' in m: return ['SE Standard Range RWD']
+        if m.endswith(' n') or w('n'): return ['N']
+        if dr=='RWD': return ['SEL RWD','Limited RWD'] if '20' in m else ['SE RWD']
+        return ['SEL AWD','Limited AWD'] if '20' in m else ['SE AWD']
+    if mk=='Hyundai' and b=='ioniq 9':
+        if dr=='RWD': return ['S RWD']
+        if 'performance' in m: return ['Performance Limited AWD','Performance Calligraphy AWD']
+        return ['SE AWD','SEL AWD']
+    if mk=='Hyundai' and b=='kona' and y>=2024:
+        if 'standard' in m: return ['SE']
+        return ['Limited'] if '19' in m else ['SEL']
+    if mk=='Kia' and b=='ev6' and y>=2025:
+        if 'standard' in m: return ['Light RWD']
+        if 'long range rwd' in m: return ['Light Long Range RWD']
+        if w('gt') and 'gt-line' not in m: return ['GT']
+        return ['GT-Line AWD'] if '20' in m else ['Wind AWD']
+    if mk=='Kia' and b=='niro' and y>=2023: return ['Wind','Wave']
+    if mk=='Honda' and b=='prologue':
+        if 'elite' in m: return ['Elite AWD']
+        return ['EX AWD','Touring AWD'] if dr=='AWD' else ['EX FWD','Touring FWD']
+    if mk=='Acura' and b=='zdx':
+        if 'type s' in m: return ['Type S AWD']
+        return ['A-Spec AWD'] if dr=='AWD' else ['A-Spec RWD']
+    if mk=='Cadillac' and b=='lyriq' and y>=2024:
+        if 'v series' in m or 'v-series' in m: return ['Lyriq-V']
+        if 'hearse' in m or 'pawd' in m: return None
+        return ['Luxury '+dr,'Sport '+dr]
+    if mk=='Cadillac' and b=='optiq':
+        if 'v series' in m or 'v-series' in m: return ['Optiq-V']
+        return ['Luxury '+dr,'Sport '+dr]
+    if mk=='Cadillac' and b=='vistiq': return ['Luxury','Sport','Platinum']
+    if mk=='Volkswagen' and 'buzz' in b: return ['Pro S 4Motion','Pro S Plus 4Motion'] if '4motion' in m else ['Pro S RWD','Pro S Plus RWD']
+    if mk=='Volkswagen' and 'id.4' in b.replace(' ','') and (gross or 99)<70: return ['Standard RWD']
+    if mk=='Toyota' and b=='bz' and y>=2026:
+        if 'woodland' in m: return ['Woodland AWD']
+        if 'limited' in m: return 'SKIP' if '200 ah' in m else ['Limited '+dr]
+        if dr=='AWD': return ['XLE AWD']
+        return ['XLE FWD'] if '200 ah' in m else ['XLE Plus FWD']
+    if mk=='Toyota' and b=='c-hr' and y>=2026: return ['XSE AWD'] if '20' in m else ['SE AWD']
+    if mk=='Nissan' and b=='ariya':
+        if 'platinum' in m: return ['Platinum+ e-4ORCE']
+        small=(gross or 99)<80
+        if 'e-4orce' in m: return ['Engage e-4ORCE'] if small else ['Evolve+ e-4ORCE','Empower+ e-4ORCE']
+        return ['Engage FWD'] if small else ['Venture+ FWD','Evolve+ FWD']
+    if mk=='Nissan' and b=='leaf' and y>=2026:
+        if 'steel' in m: return ['S+']
+        if 'alloy' in m: return ['SV+']
+        if '19' in m: return ['Platinum+']
+    return None
+CURATED=set()
 # ---- simple display names: [.., 13 trim label]
 RENAME={('GMC','Sierra'):'Sierra EV',('Chevrolet','Silverado'):'Silverado EV',('Chevrolet','Equinox'):'Equinox EV',('Chevrolet','Blazer'):'Blazer EV'}
 import re as _re
@@ -179,6 +273,13 @@ for r in out.values():
             rows2.append(r[:13]+['Wind',r[14]]);r=r[:13]+['Land',r[14]]
         r[11]=''
     if r[0]=='GMC' and r[1]=='Sierra': continue   # replaced below with GMC's real trims
+    dn=dealer(r[0],r[1],r[2],r[3],r[4],r[5],r[9])
+    if dn=='SKIP': continue
+    if dn:
+        r[1]=RENAME.get((r[0],r[1]),r[1])
+        for n in dn:
+            q=r[:13]+[n,r[14]];CURATED.add(id(q));rows2.append(q)
+        continue
     r[1]=RENAME.get((r[0],r[1]),r[1])
     rows2.append(r)
 def gm(year,trim,rng,pack,kwp):
@@ -210,7 +311,7 @@ for r in rows2: drives[(r[0],r[1],r[2])].add(r[4])
 best={}
 for r in rows2:
     lab=r[13]
-    if (r[0],r[1]) not in (('Kia','EV9'),('GMC','Sierra EV')) and len(drives[(r[0],r[1],r[2])])>1 and not _re.search(r'\b(AWD|RWD|FWD|4WD|e-4ORCE|4motion|xDrive|Dual|Tri|Quad|Performance)\b',lab,_re.I): lab=(lab+' '+r[4]) if lab!='Base' else r[4]
+    if id(r) not in CURATED and (r[0],r[1]) not in (('Kia','EV9'),('GMC','Sierra EV')) and len(drives[(r[0],r[1],r[2])])>1 and not _re.search(r'\b(AWD|RWD|FWD|4WD|e-4ORCE|4motion|xDrive|Dual|Tri|Quad|Performance)\b',lab,_re.I): lab=(lab+' '+r[4]) if lab!='Base' else r[4]
     r[13]=lab
     k=(r[0],r[1],r[2],lab.lower(),r[9] or round(r[6]/5))
     if k not in best or r[5]>best[k][5]: best[k]=r
