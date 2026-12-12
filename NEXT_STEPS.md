@@ -88,7 +88,9 @@ Still open:
 **Done on branch `address-search`:** any US address through the viewer's Mapbox connector, plus coordinates.
 Still open:
 - TomTom Maps connector as a second source (wanted, but not connected in the session that built this).
-- Viewers without Mapbox only get city names. A phone app could call a geocoder directly.
+- Viewers without Mapbox (or where the Claude app doesn't pass connectors to artifacts, possibly the phone app) get
+  city names, coordinates, map links and pick-on-map, but not street-address lookup: an artifact can't call outside
+  services itself. Only a native app (or a page hosted outside Claude) can call a geocoder directly every time.
 - Routing covers only the US, Canada and Mexico highway map; addresses are snapped to the nearest highway node,
   so the last few miles to a street address are estimated (straight line × 1.25).
 

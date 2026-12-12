@@ -56,6 +56,7 @@ button{cursor:pointer}
 </div>
 <div id="pop" role="dialog"></div>
 <div id="lay" role="dialog" aria-label="Map layers"></div>
+<div id="pickb" role="status"><span id="pickt">Tap the map to place this stop</span><button id="pickx">Cancel</button></div>
 <style>
 #repBtn{background:#f97316!important;color:#fff}
 #rep{position:fixed;inset:0;z-index:30;background:rgba(10,15,25,.45);display:none;align-items:flex-end;justify-content:center}
@@ -202,6 +203,9 @@ input,select{background:var(--bg);border:1px solid var(--line);border-radius:10p
 .plug{display:inline-block;font-size:12px;font-weight:800;border:1.5px solid currentColor;border-radius:5px;padding:0 5px;margin-right:4px}.plug.fit{color:var(--green)}
 .ptb{display:inline-flex;align-items:center;gap:6px}.ptb i{font-style:normal;font-weight:800;border-radius:999px;padding:0 7px;color:#fff;font-size:12px}
 .dnote{font-size:13px;color:var(--mut);margin-top:4px}
+#sugg li.act{color:var(--blue);font-weight:700}#sugg li.act svg{width:18px;height:18px;vertical-align:-4px;margin-right:6px}
+#pickb{position:fixed;z-index:12;left:50%;transform:translateX(-50%);top:max(14px,env(safe-area-inset-top));background:#111827;color:#fff;border-radius:14px;padding:10px 12px 10px 16px;display:none;align-items:center;gap:12px;box-shadow:var(--sh);font-weight:700;max-width:calc(100vw - 24px)}
+#pickb.on{display:flex}#pickb button{border:0;border-radius:10px;background:#374151;color:#fff;font-weight:700;min-height:40px;padding:0 12px}
 .bat{margin:10px 0 4px}.bat .bh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.bat .bh b{font-size:20px;font-variant-numeric:tabular-nums}.bat .bh b span.mi{color:var(--mut);font-size:16px;font-weight:700}
 .bat input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:34px;background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;margin:4px 0 0;touch-action:pan-y}
 .bat input[type=range]::-webkit-slider-runnable-track{height:14px;border-radius:999px;background:linear-gradient(90deg,#dc2626 0,#f59e0b 18%,#22c55e 40%,#16a34a var(--p),var(--line) var(--p))}
@@ -771,6 +775,8 @@ cv.addEventListener('dblclick',e=>zoomAt(e.clientX,e.clientY,2));
 const ZMAX=4e6;function zoomAt(px,py,f){const z2=Math.max(300,Math.min(ZMAX,V.z*f));const mx=V.x+(px-W/2)/V.z,my2=V.y-(py-H/2)/V.z;V.z=z2;V.x=mx-(px-W/2)/V.z;V.y=my2+(py-H/2)/V.z;req()}
 $('zin').onclick=()=>zoomAt(W/2,H/2,1.8);$('zout').onclick=()=>zoomAt(W/2,H/2,1/1.8);$('fit').onclick=fitRoute;
 function tap(x,y){const pop=$('pop');let hit=null;
+ if(PICK){const X=V.x+(x-W/2)/V.z,Y=V.y-(y-H/2)/V.z,lon=X/R2,lat=(2*Math.atan(Math.exp(Y))-Math.PI/2)/R2,s=S.trip.stops[PICK.i];
+  if(s){const near=nearestPlace(lon,lat);s.place=PICK.label||('Pin near '+(near||lat.toFixed(4)+', '+lon.toFixed(4)));s.lon=+lon.toFixed(5);s.lat=+lat.toFixed(5);s.miles='';S.trip.alt=0;endPick();renderEditors();renderOut(true);toast('Stop placed. Drag the map and pick again to adjust.')}else endPick();return}
  if(placing){const lon=(V.x+(x-W/2)/V.z)/R2,Yv=V.y-(y-H/2)/V.z,lat=(2*Math.atan(Math.exp(Yv))-Math.PI/2)/R2;addReport(placing,lon,lat);placing=null;return}const near=PINS.filter(p=>Math.hypot(p.x-x,p.y-y)<(p.r||22));
  const rank=p=>p.p.k==='stop'||p.p.k==='fast'?3:p.p.k==='rep'?2:1;for(const p of near)if(!hit||rank(p)>=rank(hit))hit=p;
  if(!hit){pop.style.display='none';return}
@@ -991,17 +997,29 @@ function mbSearch(inp,q){clearTimeout(mbT);if(!MB||q.length<3||coordHit(q))retur
   if(mbPick&&mbPick.inp===inp&&mbPick.q===q){mbPick=null;const L=mbRes.list;if(L.length&&sFor===inp){showSug(inp,true);const k=sList.indexOf(L[0]);pickSug(k<0?0:k);return}}
   if(sFor===inp&&inp.value.trim()===q)showSug(inp,true)},260)}
 let MBmsg='';
-function coordHit(q){const m=q.match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);if(!m)return null;const lat=+m[1],lon=+m[2];if(Math.abs(lat)>90||Math.abs(lon)>180)return null;const label=lat.toFixed(5)+', '+lon.toFixed(5);return{label,name:label,st:'Coordinates',lon,lat}}
+function coordHit(q){const d=decodeURIComponent(String(q).replace(/\+/g,' '));let m=d.match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/)
+  ||d.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/)||d.match(/[?&](?:q|ll|sll|daddr|destination|center|query)=(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/)||d.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/)||d.match(/^geo:(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/);if(!m)return null;const lat=+m[1],lon=+m[2];if(Math.abs(lat)>90||Math.abs(lon)>180)return null;const label=lat.toFixed(5)+', '+lon.toFixed(5);return{label,name:label,st:'Coordinates',lon,lat}}
 function showSug(inp,fromMB){sFor=inp;const q=inp.value.trim(),ch=coordHit(q);let loc=search(q);if(ch)loc=[ch];
  const rem=mbRes.q===q?mbRes.list.filter(r=>!loc.some(l=>hav(l.lat,l.lon,r.lat,r.lon)<.3&&l.name.toLowerCase()===r.name.toLowerCase())):[];
  const addrFirst=/^\d/.test(q)||rem.length&&!loc.some(l=>l.name.toLowerCase().startsWith(q.toLowerCase()));
  sList=(addrFirst?rem.concat(loc.slice(0,3)):(rem.length?loc.slice(0,4):loc).concat(rem)).slice(0,10);sIdx=-1;if(!fromMB)mbSearch(inp,q);
  const note=q.length<3||ch?'':MBstate==='pending'?'Connecting to address search…':MB&&!MBerr?(mbRes.q===q?(rem.length?'':'No US address or place matches. Try the street number and city.'):'Searching every US address and business…'):MBerr==='none'?'Address search isn\u2019t reachable in this view: Claude didn\u2019t give this page access to Mapbox. City names still work.':(MBMSG[MBerr]||'Address search failed')+' ['+MBerr+(MBmsg?': '+MBmsg:'')+']'||'Address search isn’t available right now. Cities still work.';
- if(!sList.length&&!note){sug.style.display='none';return}
- sug.innerHTML=sList.map((p,i)=>`<li role="option" data-k="${i}" aria-selected="false"${p.mb?' class="mbx"':''}><span>${esc(p.name)}</span><span class="mut">${esc(p.st)}${p.mb?'<span class="src">Mapbox</span>':''}</span></li>`).join('')+(note?`<li class="note" aria-disabled="true">${esc(note)}</li>`:'');
+ if(!sList.length&&!note&&!q){sug.style.display='none';return}
+ sug.innerHTML=sList.map((p,i)=>`<li role="option" data-k="${i}" aria-selected="false"${p.mb?' class="mbx"':''}><span>${esc(p.name)}</span><span class="mut">${esc(p.st)}${p.mb?'<span class="src">Mapbox</span>':''}</span></li>`).join('')+(note?`<li class="note" aria-disabled="true">${esc(note)}</li>`:'')
+  +(MB&&['approval_required','not_in_manifest','consent_required','upstream_error','server_unavailable'].includes(MBerr)?`<li class="act" data-act="mbretry">Try address search again</li>`:'')
+  +`<li class="act" data-act="pick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Pick this place on the map</li>`;
  const box=$('p-trip').getBoundingClientRect(),r=inp.getBoundingClientRect();sug.style.left=(r.left-box.left)+'px';sug.style.top=(r.bottom-box.top+4)+'px';sug.style.width=r.width+'px';sug.style.display='block'}
 function pickSug(i){const p=sList[i];if(!p||!sFor)return;S.trip.alt=0;const s=S.trip.stops[+sFor.dataset.i];s.place=p.label;s.lon=p.lon;s.lat=p.lat;s.miles='';const isLast=+sFor.dataset.i===S.trip.stops.length-1;sug.style.display='none';sFor=null;renderEditors();renderOut(true);if(isLast&&!wideScr()){document.activeElement?.blur?.();setSheet('peek',true)}}
-sug.addEventListener('pointerdown',e=>{const li=e.target.closest('li');if(li){e.preventDefault();if(li.dataset.k!=null)pickSug(+li.dataset.k)}});
+sug.addEventListener('pointerdown',e=>{const li=e.target.closest('li');if(!li)return;e.preventDefault();
+ if(li.dataset.k!=null)return pickSug(+li.dataset.k);
+ if(li.dataset.act==='pick')return startPick(sFor);
+ if(li.dataset.act==='mbretry'&&sFor){const inp=sFor,q=inp.value.trim();MBerr='';mbRes={q:'',list:[]};mbSearch(inp,q);showSug(inp,true)}});
+/* pick on the map: works for any place, whatever the connector does */
+let PICK=null;
+function startPick(inp){if(!inp)return;const i=+inp.dataset.i,q=inp.value.trim();PICK={i,label:coordHit(q)?'':q};sug.style.display='none';sFor=null;document.activeElement?.blur?.();
+ $('pickt').textContent='Tap the map to place '+(i===0?'your start':i===S.trip.stops.length-1?'your destination':'stop '+(i+1))+(PICK.label?' ('+PICK.label.slice(0,40)+')':'');$('pickb').classList.add('on');if(!wideScr())setSheet('peek',false)}
+function endPick(){PICK=null;$('pickb').classList.remove('on')}
+$('pickx').onclick=endPick;
 
 /* events */
 document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;
