@@ -28,6 +28,25 @@ A map-first EV road-trip planner for households with more than one EV, and for t
 - Charger map you can work with: zoom in to street level (about 2 m per pixel); nearby sites group into dark circles with a count (green ring = how many fit your car) so icons never stack; tap a group to zoom in, or to get a list when several sites share one spot (766 such spots in the data); each site's card has "Add as a stop" and "Zoom in"; a layers button filters the map to chargers that fit your car or by minimum power (50 / 150 / 250+ kW)
 - The trip planner stops only at real stations within 1.5 mi of the route that fit one of the car's plugs: each car in Garage has its charge port (CCS, NACS or CHAdeMO) and the adapters you carry, so a CCS car with a NACS adapter also uses Tesla Superchargers, and a NACS car with a CCS adapter also uses CCS stations. Charge time uses the station's kW, and each stop adds a small detour estimate. Without `chargers.json`, stops are estimated spots and the app says so
 
+
+## Two ways to run it
+
+| | Inside Claude (the artifact) | Hosted on its own site (GitHub Pages) |
+|---|---|---|
+| Live GPS navigation | No: artifacts can't read device location, so drive mode simulates | Yes, with automatic rerouting |
+| Address and business search | Through the viewer's Mapbox connector, when Claude passes it to the page | Every time, straight to Mapbox (Search Box API) |
+| Map | Built-in highway map | Mapbox street map (navigation day/night styles), zoom follows your speed |
+| Directions | Highway level ("US-101 N, 312 mi") | Turn by turn on real streets ("Turn right onto West 3rd Street, 0.5 mi"), traffic-aware times (Mapbox Directions `driving-traffic`), trailer height passed as `max_height` |
+| Screen stays on while driving | No | Yes (Wake Lock) |
+| Install on the home screen, opens offline with your last data | No | Yes (manifest + service worker) |
+
+The hosted mode turns on automatically when the page isn't inside Claude and `app/config.js` has a Mapbox public token.
+`config.js` is not in the repo (GitHub's secret scanning blocks tokens); the workflow writes it from the repository secret `MAPBOX_TOKEN`.
+Setup: repo Settings → Secrets and variables → Actions → add `MAPBOX_TOKEN`; Settings → Pages → Source "GitHub Actions";
+`.github/workflows/pages.yml` publishes `app/` on every push to `main`. For local testing copy `app/config.example.js` to `app/config.js`.
+Then on the phone open the site and use Share → Add to Home Screen. Use a token restricted to the site's URL
+(account.mapbox.com/access-tokens → URL restrictions), not the account default, which works from any site.
+
 ## Run it
 
 It's a static site. Serve the `app` folder and open `index.html`:

@@ -115,7 +115,15 @@ Fixed: round-trip legs on the same road confused progress; off-route fixes reset
 Natural Earth label (I-210 Sylmar–Pomona was named I-215). Limit: Claude artifacts refuse device location, so real GPS
 only works when the page runs outside Claude (hosted page or the native app).
 
-## 7. Other ideas
+## 7. Nav app (branch `nav-app`)
+Hosted mode: Mapbox street tiles, Search Box geocoding, Directions with maneuvers and traffic, wake lock, recenter,
+speed-based zoom, installable (manifest, icons, service worker), GitHub Pages workflow. Tested in Chrome with stand-in
+Mapbox replies and a moving GPS position; not yet tested against the live Mapbox APIs (the build session can't reach them).
+To do: enable Pages; restrict the Mapbox token; check the first real drive (maneuver timing, voice); lane guidance and
+speed limits from Mapbox annotations; reroute through Mapbox instead of the highway map; charger stops as Directions
+waypoints so the street route goes through each charger.
+
+## 8. Other ideas
 - Live charger availability: needs a live feed (OCPI feeds from networks, or a commercial API).
 - Phone app with live GPS navigation and a street-level map.
 - Gas, hybrid and diesel vehicles (planned for March).

@@ -1,0 +1,34 @@
+# Publishes app/ as the hosted Range Garage (live GPS, address search, street maps, installable).
+# One-time setup: repo Settings → Pages → Build and deployment → Source: "GitHub Actions",
+# and Settings → Secrets and variables → Actions → New repository secret MAPBOX_TOKEN = your Mapbox public (pk.) token.
+# (Pages on a private repo needs a paid GitHub plan; otherwise make the repo public or host app/ elsewhere.)
+name: Deploy app to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write config.js from the MAPBOX_TOKEN secret
+        env:
+          MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
+        run: printf 'window.RG_CONFIG={mapboxToken:"%s"};\n' "$MAPBOX_TOKEN" > app/config.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app
+      - id: deployment
+        uses: actions/deploy-pages@v4

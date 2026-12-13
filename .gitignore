@@ -7,3 +7,4 @@ ne_10m_*.geojson
 .env
 .env.*
 osm_cache/
+app/config.js
