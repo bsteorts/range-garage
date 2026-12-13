@@ -16,6 +16,8 @@ for f in d['features']:
     for pt in parts:
         pts = [(x, y) for x, y in pt if -170 < x < -50 and 14 < y < 72]
         if len(pts) >= 2:
+            # Natural Earth labels I-210 (Sylmar to Pomona) as I-215; the real I-215 is east of -117.5
+            if name == 'I-215' and max(x for x, y in pts) < -117.75: name = 'I-210'
             lines.append((pts, name, major))
 
 def simplify(pts, tol):

@@ -1071,8 +1071,15 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
 let last=0;
 function startDrive(){if(!PLAN||PLAN.missing)return;setTimeout(()=>{const nc=PLAN.ev.find(e=>e.t==='fast'),fin=PLAN.ev[PLAN.ev.length-1];say(`Starting the route to ${fin.place||'your destination'}. ${nc?`First charging stop in ${Math.round(nc.mile)} miles${nc.stn!=null?' at '+CH[nc.stn][7]:''}.`:'No charging stops needed.'}`)},300);document.body.classList.add('driving');$('pop').style.display='none';DRV={done:0,run:true,spd:1,follow:true,hold:0,pos:null,fi:0,gps:false};V.z=Math.max(V.z,9000);last=performance.now();
  const sim=()=>{if(DRV&&!DRV.gps)toast("Live GPS isn't available here, so the trip is simulated")};
- try{if(navigator.geolocation){DRV.watch=navigator.geolocation.watchPosition(pos=>{if(!DRV)return;const c=pos.coords,pr=project(c.longitude,c.latitude);DRV.gps=true;DRV.real={lon:c.longitude,lat:c.latitude};DRV.off=pr.off;DRV.done=pr.mile;DRV.mph=c.speed!=null?c.speed*2.237:null},sim,{enableHighAccuracy:true,maximumAge:2000,timeout:8000})}else sim()}catch(e){sim()}
+ try{if(navigator.geolocation){DRV.watch=navigator.geolocation.watchPosition(pos=>{if(!DRV)return;const c=pos.coords,pr=project(c.longitude,c.latitude,DRV.gps?DRV.done:0);DRV.gps=true;DRV.real={lon:c.longitude,lat:c.latitude};DRV.off=pr.off;DRV.mph=c.speed!=null&&c.speed>=0?c.speed*2.237:null;
+  if(pr.off<=.6){DRV.done=pr.mile;DRV.offN=0}else if(pr.off>1){DRV.offN=(DRV.offN||0)+1;if(DRV.offN>=3&&Date.now()-(DRV.rerouted||0)>45000)reroute(c.longitude,c.latitude)}},sim,{enableHighAccuracy:true,maximumAge:2000,timeout:8000})}else sim()}catch(e){sim()}
  requestAnimationFrame(tick)}
+/* Waze-style reroute: the trip restarts from where you are, keeping the stops you haven't reached */
+function reroute(lon,lat){if(!DRV||!PLAN)return;const st=S.trip.stops,done=DRV.done;let next=1;PLAN.ev.forEach(e=>{if(e.t==='arrive'&&e.mile<=done+.5)next=Math.max(next,e.li+1)});
+ const fin=PLAN.ev[PLAN.ev.length-1],soc=Math.max(.05,Math.min(1,socAt(done)));
+ S.trip.stops=[{place:'Current location',lon:+lon.toFixed(5),lat:+lat.toFixed(5),soc:Math.round(soc*100)}].concat(st.slice(next));S.trip.alt=0;const cr=car();cr.soc=Math.round(soc*100);
+ renderEditors();renderOut();buildTrack();computeAhead();DRV.done=0;DRV.offN=0;DRV.off=0;DRV.said=new Set();DRV.rerouted=Date.now();toast('Rerouting from here');say('Rerouting.')}
+function socAt(m){const P=PLAN.pts;if(!P||!P.length)return 1;let a=P[0];for(let i=1;i<P.length;i++){const b=P[i];if(b[0]>=m){return b[0]>a[0]?a[1]+(b[1]-a[1])*(m-a[0])/(b[0]-a[0]):b[1]}a=b}return a[1]}/* battery at mile m, straight-line between plan points */
 function stopDrive(){if(DRV&&DRV.watch!=null)try{navigator.geolocation.clearWatch(DRV.watch)}catch(e){}$('alertc').style.display='none';DRV=null;document.body.classList.remove('driving');$('nextc').style.display='none';fitRoute()}
 $('exit').onclick=stopDrive;$('pause').onclick=()=>{if(!DRV)return;DRV.run=!DRV.run;$('pause').textContent=DRV.run?'Pause':'Resume';last=performance.now();if(DRV.run)requestAnimationFrame(tick)};
 $('voice').onclick=()=>{S.set.voice=+S.set.voice?0:1;save();voiceBtn();if(+S.set.voice){if(!canSpeak()){toast('Spoken directions aren’t available in this browser');S.set.voice=0;voiceBtn();return}say('Voice guidance on')}else try{speechSynthesis.cancel()}catch(e){}};
@@ -1099,7 +1106,7 @@ function tick(t){if(!DRV)return;const dt=Math.min(.1,(t-last)/1000);last=t;
  if(lc)$('alertc').innerHTML=`<span class="clrs" style="font-size:15px">${ftin(lc.c[2])}</span> Low clearance ahead · ${Math.max(0,lc.mile-m).toFixed(1)} mi · trailer ${trlH()} ft`;
  else if(ah)$('alertc').innerHTML=`${repSVG(ah.t,30)}${esc(REPm[ah.t][1])} reported ahead · ${Math.max(0,ah.mile-m).toFixed(1)} mi`;
  if(DRV.pos&&(DRV.limAt==null||Math.abs(DRV.limAt-m)>1||DRV.limRoad!==(st&&st.name))){DRV.limAt=m;DRV.limRoad=st&&st.name;$('slimN').textContent=speedLimit(st?st.name:'',DRV.pos.lon,DRV.pos.lat)}
- if(DRV.gps&&DRV.off>.6){$('bRoad').textContent='Off route';$('bDist').textContent=`${DRV.off.toFixed(1)} mi from the planned route`}
+ if(DRV.gps&&DRV.off>.6){$('bRoad').textContent='Off route';$('bDist').textContent=`${DRV.off.toFixed(1)} mi from the planned route${DRV.off>1?' · rerouting if you stay off':''}`}
  speakAhead(m,st,nx,soc);
  $('dEta').innerHTML=`<span class="num">${clk(fin.clock)}</span> <span class="batt" style="--p:${Math.max(0,soc).toFixed(2)};--g:${soc<.15?'#c8102e':'#16a34a'}"><i></i>${pc(soc)}</span>`;
  $('dSub').textContent=`${Math.max(0,PLAN.miles-m).toFixed(0)} mi left · arrive with ${pc(fin.soc)}${DRV.gps&&DRV.mph!=null?' · '+Math.round(DRV.mph)+' mph':DRV.gps?'':' · simulated'}`;
@@ -1110,8 +1117,12 @@ function tick(t){if(!DRV)return;const dt=Math.min(.1,(t-last)/1000);last=t;
 let TRK=null,REPORTS=[],ONROUTE=[],DB=null,ME=null,placing=null,LOCALREP=[];
 try{LOCALREP=JSON.parse(localStorage.getItem('rangeGarage.reports')||'[]')}catch(e){}
 function buildTrack(){TRK={lon:[],lat:[],cum:[]};let off=0;if(!PLAN)return;for(const L of PLAN.legs){if(!L)continue;if(L.r){const sc=L.D/L.r.miles;for(let i=0;i<L.r.lon.length;i++){TRK.lon.push(L.r.lon[i]);TRK.lat.push(L.r.lat[i]);TRK.cum.push(off+L.r.cum[i]*sc)}}off+=L.D||0}}
-function project(lon,lat){const T=TRK;let best={mile:0,off:1e9};if(!T||T.lon.length<2)return best;const kx=Math.cos(lat*R2)*69.17,ky=69.05;
- for(let i=1;i<T.lon.length;i++){const ax=(T.lon[i-1]-lon)*kx,ay=(T.lat[i-1]-lat)*ky,bx=(T.lon[i]-lon)*kx,by=(T.lat[i]-lat)*ky,dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy;let t=L2?-(ax*dx+ay*dy)/L2:0;t=Math.max(0,Math.min(1,t));const px=ax+dx*t,py=ay+dy*t,d=Math.hypot(px,py);if(d<best.off)best={off:d,mile:T.cum[i-1]+(T.cum[i]-T.cum[i-1])*t}}return best}
+/* hint: the mile you were last at. Points behind it (more than 3 mi) or far ahead (more than 80 mi) count as farther away,
+   so a road used both ways (a round trip) matches the stretch you're driving now, not the return */
+function project(lon,lat,hint){const T=TRK;let best={mile:0,off:1e9,raw:1e9};if(!T||T.lon.length<2)return best;const kx=Math.cos(lat*R2)*69.17,ky=69.05;
+ for(let i=1;i<T.lon.length;i++){const ax=(T.lon[i-1]-lon)*kx,ay=(T.lat[i-1]-lat)*ky,bx=(T.lon[i]-lon)*kx,by=(T.lat[i]-lat)*ky,dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy;let t=L2?-(ax*dx+ay*dy)/L2:0;t=Math.max(0,Math.min(1,t));const px=ax+dx*t,py=ay+dy*t,d=Math.hypot(px,py),mi=T.cum[i-1]+(T.cum[i]-T.cum[i-1])*t;
+  let pen=0;if(hint!=null){if(mi<hint-3)pen=(hint-3-mi)*.05;else if(mi>hint+80)pen=(mi-hint-80)*.05}
+  if(d+pen<best.raw)best={off:d,mile:mi,raw:d+pen}}return best}
 const alive=r=>r&&REPm[r.t]&&Date.now()-r.at<REPm[r.t][3]*3600e3;
 function computeAhead(){ONROUTE=[];for(const r of REPORTS){const pr=project(r.lon,r.lat);if(pr.off<.6)ONROUTE.push({...r,mile:pr.mile})}}
 function setReports(list){REPORTS=list.filter(alive);computeAhead();req()}

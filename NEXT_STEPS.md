@@ -109,7 +109,13 @@ streets (needs a routing engine, e.g. Mapbox Directions through the connector); 
 data (state of charge from the car); charger amenities, photos, opening hours and reliability; CarPlay / Android Auto
 (needs a native app); speed cameras and hazard data beyond our own driver reports. Full report: see the chat on Dec 9, 2026.
 
-## 6. Other ideas
+## 6. Live GPS (branch `live-gps-nav`)
+Tested with a simulated moving device location in Chrome over https (LA → US-101 north, off route at Pomona, reroute).
+Fixed: round-trip legs on the same road confused progress; off-route fixes reset progress; no reroute. Also fixed a
+Natural Earth label (I-210 Sylmar–Pomona was named I-215). Limit: Claude artifacts refuse device location, so real GPS
+only works when the page runs outside Claude (hosted page or the native app).
+
+## 7. Other ideas
 - Live charger availability: needs a live feed (OCPI feeds from networks, or a commercial API).
 - Phone app with live GPS navigation and a street-level map.
 - Gas, hybrid and diesel vehicles (planned for March).
